@@ -202,6 +202,8 @@
         <div class="seviyeKutu" title="Konuşunca yeşil çubuk hareket etmeli"><div id="mikSeviye"></div></div>
         <label for="kamSec">Kamera</label>
         <select id="kamSec"></select>
+        <label for="hopSec" class="hopParca">Hoparlör (karşı tarafın sesi buradan çıkar)</label>
+        <div class="satir hopParca"><select id="hopSec" style="flex:1;min-width:0"></select><button class="dugme2" id="hopDene" style="flex:0 0 auto;padding:10px 14px">Sesi dene</button></div>
         <label for="kalite">İnternet durumu</label>
         <select id="kalite">
           <option value="zayif">Zayıf internet (çok hafif)</option>
@@ -438,8 +440,47 @@
       const ses = yerelAkis && yerelAkis.getAudioTracks()[0], gor = yerelAkis && yerelAkis.getVideoTracks()[0];
       doldur($("mikSec"), "audioinput", gercekMik && ses && ses.getSettings ? ses.getSettings().deviceId : "");
       doldur($("kamSec"), "videoinput", gercekKamera && gor && gor.getSettings ? gor.getSettings().deviceId : "");
+      // Hoparlör seçimi (masaüstü Chrome/Edge destekler; telefonda ses telefonun kendi ayarına göre çıkar)
+      const hopVar = "setSinkId" in HTMLMediaElement.prototype && cihazlar.some(c => c.kind === "audiooutput");
+      document.querySelectorAll(".hopParca").forEach(e => e.classList.toggle("gizli", !hopVar));
+      if (hopVar) {
+        let kayitli = ""; try { kayitli = localStorage.getItem("rcCanliDersHoparlor") || ""; } catch {}
+        doldur($("hopSec"), "audiooutput", "");
+        const sec = $("hopSec");
+        [...sec.options].forEach(o => { if (o.value === "default" || o.value === "") o.textContent = "Varsayılan: " + o.textContent.replace(/^Default - |^Varsayılan - /, ""); });
+        if (kayitli && [...sec.options].some(o => o.value === kayitli)) sec.value = kayitli;
+        hoparlorUygula();
+      }
     } catch {}
   }
+  async function hoparlorUygula() {
+    const id = $("hopSec") && $("hopSec").value;
+    const v = $("karsiVideo");
+    if (!id || !v || !v.setSinkId) return;
+    try { if (v.sinkId !== id) await v.setSinkId(id); } catch (e) { sistem("Bu hoparlör seçilemedi (" + e.name + ")."); }
+  }
+  $("hopSec").onchange = async () => {
+    try { localStorage.setItem("rcCanliDersHoparlor", $("hopSec").value); } catch {}
+    await hoparlorUygula();
+    sistem("Ses artık şuradan çıkacak: " + $("hopSec").selectedOptions[0].textContent);
+  };
+  // Seçili hoparlörden kısa bir test sesi çal
+  $("hopDene").onclick = async () => {
+    const oran = 44100, sure = 0.6, n = Math.floor(oran * sure);
+    const buf = new ArrayBuffer(44 + n * 2), d = new DataView(buf);
+    const yaz = (o, t) => { for (let i = 0; i < t.length; i++) d.setUint8(o + i, t.charCodeAt(i)); };
+    yaz(0, "RIFF"); d.setUint32(4, 36 + n * 2, true); yaz(8, "WAVE"); yaz(12, "fmt ");
+    d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, oran, true);
+    d.setUint32(28, oran * 2, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); yaz(36, "data"); d.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) {
+      const t = i / oran, f = t < sure / 2 ? 660 : 880, zarf = Math.min(1, i / 800, (n - i) / 800);
+      d.setInt16(44 + i * 2, Math.sin(2 * Math.PI * f * t) * 0.35 * zarf * 32767, true);
+    }
+    const a = new Audio(URL.createObjectURL(new Blob([buf], { type: "audio/wav" })));
+    try { if (a.setSinkId && $("hopSec").value) await a.setSinkId($("hopSec").value); } catch {}
+    a.play().catch(() => {});
+  };
+
   $("mikSec").onchange = async () => { const ok = await mikrofonAc($("mikSec").value); if (ok === true) sistem("Mikrofon değiştirildi."); else sistem("Bu mikrofon açılamadı."); };
   $("kamSec").onchange = async () => {
     try {
@@ -564,6 +605,7 @@
   function karsiAkisGeldi(s) {
     const v = $("karsiVideo"); if (v.srcObject === s) return;
     v.srcObject = s;
+    hoparlorUygula();
     v.play().catch(() => { $("sesAcBtn").classList.remove("gizli"); });
     $("beklemeNot").classList.add("gizli");
     karsiDurum(karsiKam === null ? false : karsiKam, undefined);

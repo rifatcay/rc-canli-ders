@@ -110,6 +110,10 @@
   .pipCubuk .yuv svg { width:20px; height:20px; }
   .pipCubuk .durdur { background:#8ab4f8; color:#202124; border-radius:20px; padding:0 14px; font-weight:600; font-size:13px; }
 
+  #sesAcBtn { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); z-index:4; background:#1a73e8; color:#fff; padding:12px 18px; border-radius:24px; font-weight:600; font-size:15px; }
+  .seviyeKutu { height:6px; background:#e8eaed; border-radius:3px; overflow:hidden; }
+  #mikSeviye { height:100%; width:0; background:#34a853; transition:width .1s; }
+
   /* İzin penceresi */
   #izinPen { position:fixed; inset:0; background:#000a; z-index:50; display:flex; align-items:center; justify-content:center; padding:16px; }
   #izinPen .kart { background:#fff; color:#202124; width:min(460px,100%); border-radius:16px; padding:24px; display:flex; flex-direction:column; gap:14px; }
@@ -170,6 +174,7 @@
           <video id="karsiVideo" autoplay playsinline></video>
           <div class="avatar" id="karsiAvatar">?</div>
           <div class="bilgiNot" id="beklemeNot">Bekleniyor…</div>
+          <button class="gizli" id="sesAcBtn">🔊 Sesi duymak için dokun</button>
           <div class="mikKapali gizli" id="karsiMikIkon"><svg viewBox="0 0 24 24"><path d="M19 11h-1.7c0 .74-.16 1.43-.43 2.05l1.23 1.23c.56-.98.9-2.09.9-3.28zm-4.02.17c0-.06.02-.11.02-.17V5c0-1.66-1.34-3-3-3S9 3.34 9 5v.18l5.98 5.99zM4.27 3 3 4.27l6.01 6.01V11c0 1.66 1.33 3 2.99 3 .22 0 .44-.03.65-.08l1.66 1.66c-.71.33-1.5.52-2.31.52-2.76 0-5.3-2.1-5.3-5.1H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c.91-.13 1.77-.45 2.54-.9L19.73 21 21 19.73 4.27 3z"/></svg></div>
           <span class="isim" id="karsiAd"></span>
         </div>
@@ -191,6 +196,12 @@
           <button class="dugme2" id="kopyala">Kopyala</button>
           <button class="dugme2" id="whatsapp">WhatsApp</button>
         </div>
+        <div id="linkBolum" style="display:contents"></div>
+        <label for="mikSec">Mikrofon</label>
+        <select id="mikSec"></select>
+        <div class="seviyeKutu" title="Konuşunca yeşil çubuk hareket etmeli"><div id="mikSeviye"></div></div>
+        <label for="kamSec">Kamera</label>
+        <select id="kamSec"></select>
         <label for="kalite">İnternet durumu</label>
         <select id="kalite">
           <option value="zayif">Zayıf internet (çok hafif)</option>
@@ -322,10 +333,19 @@
     setInterval(() => { x.fillRect(0, 0, 1, 1); }, 1000);
     return iz;
   }
+  let gercekMik = false;
+  function yedekSes() {
+    try {
+      sesCtx = sesCtx || new (window.AudioContext || window.webkitAudioContext)();
+      const hedef = sesCtx.createMediaStreamDestination();
+      const g = sesCtx.createGain(); g.gain.value = 0; const o = sesCtx.createOscillator(); o.connect(g); g.connect(hedef); o.start();
+      return hedef.stream.getAudioTracks()[0];
+    } catch { return null; }
+  }
   async function medyaAl() {
     const akis = new MediaStream();
-    try { (await navigator.mediaDevices.getUserMedia({ audio: SES_AYAR })).getAudioTracks().forEach(t => akis.addTrack(t)); }
-    catch (e) { mikIzinYok = (e.name === "NotAllowedError" || e.name === "SecurityError"); if (!mikIzinYok) sistem("Mikrofon açılamadı (" + e.name + ")."); }
+    try { (await navigator.mediaDevices.getUserMedia({ audio: SES_AYAR })).getAudioTracks().forEach(t => akis.addTrack(t)); gercekMik = true; }
+    catch (e) { gercekMik = false; mikIzinYok = (e.name === "NotAllowedError" || e.name === "SecurityError"); if (!mikIzinYok) sistem("Mikrofon açılamadı (" + e.name + ")."); const y = yedekSes(); if (y) akis.addTrack(y); }
     try { (await kameraIzinAl()).getVideoTracks().forEach(t => akis.addTrack(t)); gercekKamera = true; }
     catch (e) { gercekKamera = false; kameraIzinYok = (e.name === "NotAllowedError" || e.name === "SecurityError"); sonKameraHatasi = kameraHataMetni(e); akis.addTrack(yedekGoruntu()); }
     return akis;
@@ -378,19 +398,58 @@
     if (izinTur === "kamera") { if (!gercekKamera) await kameraAc(true); }
     else await mikrofonAc();
   }
-  async function mikrofonAc() {
+  async function izDegistir(yeni) {
+    const tur = yeni.kind;
+    const eski = tur === "audio" ? yerelAkis.getAudioTracks() : yerelAkis.getVideoTracks();
+    const acikMiydi = eski[0] ? eski[0].enabled : true;
+    eski.forEach(t => { yerelAkis.removeTrack(t); t.stop(); });
+    yeni.enabled = tur === "audio" ? (gercekMik ? acikMiydi : true) : true;
+    yerelAkis.addTrack(yeni);
+    if (medyaArama && medyaArama.peerConnection) {
+      const pc = medyaArama.peerConnection;
+      const s = pc.getSenders().find(x => x.track && x.track.kind === tur) ||
+                (pc.getTransceivers ? (pc.getTransceivers().find(t => t.receiver.track && t.receiver.track.kind === tur) || {}).sender : null);
+      if (s) await s.replaceTrack(yeni).catch(() => {});
+    }
+    if (tur === "audio") konusmaIzle(new MediaStream([yeni]), $("benKutu"));
+    else { $("benVideo").srcObject = null; $("benVideo").srcObject = yerelAkis; }
+  }
+  async function mikrofonAc(cihazId) {
     try {
-      const yeni = (await navigator.mediaDevices.getUserMedia({ audio: SES_AYAR })).getAudioTracks()[0];
-      yerelAkis.getAudioTracks().forEach(t => { yerelAkis.removeTrack(t); t.stop(); });
-      yerelAkis.addTrack(yeni);
-      if (medyaArama && medyaArama.peerConnection) {
-        const s = medyaArama.peerConnection.getSenders().find(x => (x.track && x.track.kind === "audio"));
-        if (s) await s.replaceTrack(yeni).catch(() => {});
-      }
-      sistem("Mikrofon açıldı."); dugmeleriGuncelle(); durumBildir();
+      const ayar = Object.assign({}, SES_AYAR, cihazId ? { deviceId: { exact: cihazId } } : {});
+      const yeni = (await navigator.mediaDevices.getUserMedia({ audio: ayar })).getAudioTracks()[0];
+      await izDegistir(yeni); gercekMik = true;
+      if (!cihazId) sistem("Mikrofon açıldı.");
+      dugmeleriGuncelle(); durumBildir(); cihazlariListele();
       return true;
     } catch (e) { return e; }
   }
+  // ---------- Mikrofon / kamera seçimi ----------
+  async function cihazlariListele() {
+    try {
+      const cihazlar = await navigator.mediaDevices.enumerateDevices();
+      const doldur = (sec, tur, aktif) => {
+        const liste = cihazlar.filter(c => c.kind === tur);
+        sec.innerHTML = "";
+        if (!liste.length) { const o = document.createElement("option"); o.textContent = "Bulunamadı"; sec.append(o); return; }
+        liste.forEach((c, i) => { const o = document.createElement("option"); o.value = c.deviceId; o.textContent = c.label || ((tur === "audioinput" ? "Mikrofon " : "Kamera ") + (i + 1)); sec.append(o); });
+        if (aktif) sec.value = aktif;
+      };
+      const ses = yerelAkis && yerelAkis.getAudioTracks()[0], gor = yerelAkis && yerelAkis.getVideoTracks()[0];
+      doldur($("mikSec"), "audioinput", gercekMik && ses && ses.getSettings ? ses.getSettings().deviceId : "");
+      doldur($("kamSec"), "videoinput", gercekKamera && gor && gor.getSettings ? gor.getSettings().deviceId : "");
+    } catch {}
+  }
+  $("mikSec").onchange = async () => { const ok = await mikrofonAc($("mikSec").value); if (ok === true) sistem("Mikrofon değiştirildi."); else sistem("Bu mikrofon açılamadı."); };
+  $("kamSec").onchange = async () => {
+    try {
+      const yeni = (await navigator.mediaDevices.getUserMedia({ video: Object.assign({}, GORUNTU_AYAR, { deviceId: { exact: $("kamSec").value } }) })).getVideoTracks()[0];
+      await izDegistir(yeni); gercekKamera = true; dugmeleriGuncelle(); durumBildir(); sistem("Kamera değiştirildi.");
+    } catch (e) { sistem(kameraHataMetni(e)); }
+  };
+  if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener("devicechange", cihazlariListele);
+  $("sesAcBtn").onclick = () => { $("karsiVideo").play().then(() => $("sesAcBtn").classList.add("gizli")).catch(() => {}); if (sesCtx) sesCtx.resume(); };
+
   $("izinVerBtn").onclick = async () => {
     if (izinTur === "kamera") {
       const ok = await kameraAc(true);
@@ -411,15 +470,7 @@
       if (e.name === "NotAllowedError" || e.name === "SecurityError") { if (!sessiz) izinPenceresiAc("kamera"); return e; }
       if (!sessiz) izinPenceresiAc("kamera", sonKameraHatasi); return e;
     }
-    const eski = yerelAkis.getVideoTracks()[0];
-    if (eski) { yerelAkis.removeTrack(eski); eski.stop(); }
-    yerelAkis.addTrack(yeni); gercekKamera = true;
-    if (medyaArama && medyaArama.peerConnection) {
-      const s = medyaArama.peerConnection.getSenders().find(x => x.track && x.track.kind === "video") ||
-                medyaArama.peerConnection.getSenders().find(x => !x.track);
-      if (s) await s.replaceTrack(yeni).catch(() => {});
-    }
-    $("benVideo").srcObject = null; $("benVideo").srcObject = yerelAkis;
+    await izDegistir(yeni); gercekKamera = true; cihazlariListele();
     sistem("Kamera açıldı.");
     dugmeleriGuncelle(); durumBildir();
     return true;
@@ -428,7 +479,7 @@
   setInterval(saatGuncelle, 10000); saatGuncelle();
 
   // ---------- Düğme görünümleri ----------
-  function mikAcik() { const t = yerelAkis && yerelAkis.getAudioTracks()[0]; return !!(t && t.enabled); }
+  function mikAcik() { const t = yerelAkis && yerelAkis.getAudioTracks()[0]; return !!(gercekMik && t && t.enabled); }
   function kamAcik() { const t = yerelAkis && yerelAkis.getVideoTracks()[0]; return !!(gercekKamera && t && t.enabled); }
   function dugmeleriGuncelle() {
     $("mikBtn").innerHTML = mikAcik() ? IKON.mik : IKON.mikYok; $("mikBtn").classList.toggle("kapali", !mikAcik());
@@ -456,12 +507,15 @@
       const kaynak = sesCtx.createMediaStreamSource(akis), an = sesCtx.createAnalyser();
       an.fftSize = 512; kaynak.connect(an);
       const veri = new Uint8Array(an.fftSize); let sonSes = 0;
+      const no = (kutu._izNo = (kutu._izNo || 0) + 1);
       const dongu = () => {
+        if (kutu._izNo !== no) return;   // yeni bir mikrofon seçildi, eski döngü durur
         an.getByteTimeDomainData(veri); let t = 0;
         for (let i = 0; i < veri.length; i++) { const x = (veri[i] - 128) / 128; t += x * x; }
         const seviye = Math.sqrt(t / veri.length);
         if (seviye > 0.04) sonSes = performance.now();
         kutu.classList.toggle("konusuyor", performance.now() - sonSes < 400);
+        if (kutu.id === "benKutu") { const c = $("mikSeviye"); if (c) c.style.width = Math.min(100, seviye * 600) + "%"; }
         setTimeout(dongu, 100);
       };
       dongu();
@@ -509,7 +563,8 @@
   // ---------- Karşı tarafın görüntüsü ----------
   function karsiAkisGeldi(s) {
     const v = $("karsiVideo"); if (v.srcObject === s) return;
-    v.srcObject = s; v.play().catch(() => {});
+    v.srcObject = s;
+    v.play().catch(() => { $("sesAcBtn").classList.remove("gizli"); });
     $("beklemeNot").classList.add("gizli");
     karsiDurum(karsiKam === null ? false : karsiKam, undefined);
     konusmaIzle(s, $("karsiKutu"));
@@ -690,7 +745,7 @@
   $("panelKapat").onclick = () => panelAc(null);
 
   // ---------- Düğmeler ----------
-  $("mikBtn").onclick = async () => { const t = yerelAkis && yerelAkis.getAudioTracks(); if (!t || !t.length) { const ok = await mikrofonAc(); if (ok !== true) izinPenceresiAc("mikrofon"); return; } const a = !t[0].enabled; t.forEach(x => x.enabled = a); dugmeleriGuncelle(); durumBildir(); };
+  $("mikBtn").onclick = async () => { const t = yerelAkis && yerelAkis.getAudioTracks(); if (!gercekMik || !t || !t.length) { const ok = await mikrofonAc(); if (ok !== true) izinPenceresiAc("mikrofon"); return; } const a = !t[0].enabled; t.forEach(x => x.enabled = a); dugmeleriGuncelle(); durumBildir(); };
   $("kamBtn").onclick = () => {
     if (!yerelAkis) return;
     if (!gercekKamera) { kameraAc(); return; }
@@ -770,7 +825,9 @@
     $("ad").placeholder = "Öğrencinin göreceği adın (örn. Rıfat Hoca)";
     $("girisNot").textContent = "Kamera ve mikrofon izni istenecek. Sonra öğrenciye göndereceğin link oluşacak.";
   } else {
-    $("bilgiBtn").classList.add("gizli");
+    $("bilgiBolum").querySelectorAll("#link, #kopyala, #whatsapp").forEach(e => e.classList.add("gizli"));
+    $("bilgiBolum").querySelector("label").classList.add("gizli");
+    $("kalite").previousElementSibling.classList.add("gizli"); $("kalite").classList.add("gizli");
     $("ekranBtn").classList.add("gizli");
   }
   karsiAdiGoster();
@@ -793,6 +850,7 @@
     $("benVideo").srcObject = yerelAkis; $("benAvatar").textContent = harf(benimAd);
     dugmeleriGuncelle();
     konusmaIzle(yerelAkis, $("benKutu"));
+    cihazlariListele();
     if (sesCtx && sesCtx.state === "suspended") sesCtx.resume();
     ogretmen ? ogretmenBasla() : ogrenciBasla();
     if (mikIzinYok) izinPenceresiAc("mikrofon");

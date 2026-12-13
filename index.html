@@ -86,6 +86,18 @@
   .durum.iyi { background:#137333; } .durum.kotu { background:#a50e0e; }
   .bilgiNot { position:absolute; left:0; right:0; bottom:13%; color:var(--soluk); font-size:15px; text-align:center; padding:0 16px; z-index:1; pointer-events:none; }
 
+  /* Tam ekran: düğmeler gizli, ekrana dokununca görünür */
+  body.tamEkran .govde { padding:0; gap:0; }
+  body.tamEkran #sahne { gap:0; }
+  body.tamEkran #ekranAlan { border-radius:0; }
+  body.tamEkran #sahne.sunum #kutular { position:absolute; right:10px; top:10px; width:clamp(96px,13vw,180px); flex:none; z-index:5; gap:8px; flex-direction:column; }
+  body.tamEkran #sahne.sunum .kutu { box-shadow:0 2px 10px #0008; }
+  body.tamEkran #sahne:not(.sunum) { padding:8px; }
+  body.tamEkran .altCubuk { position:fixed; left:0; right:0; bottom:0; z-index:20; background:linear-gradient(transparent,#000d 45%); height:96px; padding-top:16px; transform:translateY(110%); transition:transform .25s ease; }
+  body.tamEkran.kontrol .altCubuk { transform:none; }
+  body.tamEkran #yanPanel { position:fixed; right:8px; top:8px; bottom:104px; z-index:21; }
+  #ipucu { position:fixed; left:50%; bottom:28px; transform:translateX(-50%); background:#000c; color:#fff; padding:10px 18px; border-radius:20px; font-size:14px; z-index:30; pointer-events:none; transition:opacity .4s; }
+
   /* İzin penceresi */
   #izinPen { position:fixed; inset:0; background:#000a; z-index:50; display:flex; align-items:center; justify-content:center; padding:16px; }
   #izinPen .kart { background:#fff; color:#202124; width:min(460px,100%); border-radius:16px; padding:24px; display:flex; flex-direction:column; gap:14px; }
@@ -199,6 +211,7 @@
   </div>
 </div>
 
+<div id="ipucu" class="gizli">Düğmeleri görmek için ekrana dokun</div>
 <div id="izinPen" class="gizli">
   <div class="kart">
     <h3><svg viewBox="0 0 24 24"><path d="M21 6.5l-4 4V7c0-.55-.45-1-1-1H9.82L21 17.18V6.5zM3.27 2 2 3.27 4.73 6H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.21 0 .39-.08.54-.18L19.73 21 21 19.73 3.27 2z"/></svg><span id="izinBaslik">Kamera izni gerekli</span></h3>
@@ -629,7 +642,47 @@
     if (!gercekKamera) { kameraAc(); return; }
     const t = yerelAkis.getVideoTracks(); const a = !t[0].enabled; t.forEach(x => x.enabled = a); dugmeleriGuncelle(); durumBildir();
   };
-  $("tamBtn").onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); };
+  // ---------- Tam ekran ----------
+  let kontrolZaman = null;
+  function kontrolGoster(sure) {
+    if (!document.body.classList.contains("tamEkran")) return;
+    document.body.classList.add("kontrol");
+    clearTimeout(kontrolZaman);
+    kontrolZaman = setTimeout(() => { if (!panelTur) document.body.classList.remove("kontrol"); }, sure || 4000);
+  }
+  function tamEkranAyarla(acik) {
+    document.body.classList.toggle("tamEkran", acik);
+    document.body.classList.remove("kontrol");
+    $("tamBtn").classList.toggle("acikMavi", acik);
+    if (acik) {
+      kontrolGoster(2500);
+      const ip = $("ipucu"); ip.classList.remove("gizli"); ip.style.opacity = "1";
+      setTimeout(() => { ip.style.opacity = "0"; setTimeout(() => ip.classList.add("gizli"), 400); }, 2500);
+    }
+  }
+  function tamEkranMi() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  $("tamBtn").onclick = () => {
+    const el = document.documentElement;
+    if (document.body.classList.contains("tamEkran")) {
+      if (tamEkranMi()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      tamEkranAyarla(false);
+    } else {
+      const f = el.requestFullscreen || el.webkitRequestFullscreen;
+      if (f) { try { const p = f.call(el); if (p && p.catch) p.catch(() => {}); } catch {} }
+      tamEkranAyarla(true);   // tarayıcı tam ekranı desteklemese bile (iPhone) düzen tam ekrana geçer
+      try { screen.orientation && screen.orientation.lock && screen.orientation.lock("landscape").catch(() => {}); } catch {}
+    }
+  };
+  ["fullscreenchange", "webkitfullscreenchange"].forEach(o => document.addEventListener(o, () => {
+    if (!tamEkranMi() && document.body.classList.contains("tamEkran")) tamEkranAyarla(false);
+  }));
+  // Ekrana dokununca düğmeler görünsün / gizlensin
+  $("sahne").addEventListener("click", () => {
+    if (!document.body.classList.contains("tamEkran")) return;
+    if (document.body.classList.contains("kontrol")) { clearTimeout(kontrolZaman); document.body.classList.remove("kontrol"); }
+    else kontrolGoster();
+  });
+  document.querySelector(".altCubuk").addEventListener("click", () => kontrolGoster());
   $("ekranBtn").onclick = ekranPaylas;
   $("sunumDurdur").onclick = ekranDurdur;
   $("kalite").onchange = tumAyarlariUygula;

@@ -84,7 +84,7 @@
   .rozet { position:absolute; top:6px; right:6px; width:10px; height:10px; border-radius:50%; background:#8ab4f8; }
   .durum { font-size:13px; padding:3px 10px; border-radius:999px; background:#3c4043; }
   .durum.iyi { background:#137333; } .durum.kotu { background:#a50e0e; }
-  .bilgiNot { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--soluk); font-size:15px; text-align:center; padding:12px; z-index:1; pointer-events:none; }
+  .bilgiNot { position:absolute; left:0; right:0; bottom:13%; color:var(--soluk); font-size:15px; text-align:center; padding:0 16px; z-index:1; pointer-events:none; }
 
   /* Telefon */
   @media (max-width:800px) {
@@ -219,7 +219,7 @@
 
   let peer, conn, medyaArama, ekranArama, yerelAkis, ekranAkis, karsiId = null;
   let benimAd = "", karsiAdi = ogretmen ? "Öğrenci" : "Öğretmen";
-  let sesCtx = null, panelTur = null, okunmamis = false;
+  let sesCtx = null, panelTur = null, okunmamis = false, karsiKam = null;
 
   // ---------- Yardımcılar ----------
   function durum(yazi, tur) { const d = $("durum"); d.textContent = yazi; d.className = "durum" + (tur ? " " + tur : ""); }
@@ -238,21 +238,67 @@
     for (let i = 0; i < 6; i++) s += h[Math.floor(Math.random() * h.length)];
     return s;
   }
-  async function medyaAl() {
-    const ses = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
-    const goruntu = { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 15, max: 20 }, facingMode: "user" };
-    try { return await navigator.mediaDevices.getUserMedia({ audio: ses, video: goruntu }); }
-    catch (e1) {
-      try { const a = await navigator.mediaDevices.getUserMedia({ audio: ses, video: false }); sistem("Kamera açılamadı, sadece sesle devam ediliyor."); return a; }
-      catch (e2) { sistem("Kamera ve mikrofon izni verilmedi."); return new MediaStream(); }
+  const SES_AYAR = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  const GORUNTU_AYAR = { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 15, max: 20 }, facingMode: "user" };
+  let gercekKamera = false, sonKameraHatasi = "";
+
+  function kameraHataMetni(e) {
+    const n = e && e.name;
+    if (n === "NotReadableError" || n === "TrackStartError" || n === "AbortError")
+      return "Kamera başka bir program tarafından kullanılıyor (Zoom, Meet, Kamera uygulaması ya da açık kalan başka bir ders penceresi). O programı kapatıp kamera düğmesine tekrar bas.";
+    if (n === "NotAllowedError" || n === "SecurityError")
+      return "Kamera izni verilmemiş. Pencerenin sol üstündeki simgeye tıklayıp Kamera için \"İzin ver\" seç. Olmazsa Windows Ayarlar → Gizlilik ve güvenlik → Kamera bölümünde kamera erişimini aç.";
+    if (n === "NotFoundError" || n === "DevicesNotFoundError" || n === "OverconstrainedError")
+      return "Bu bilgisayarda kamera bulunamadı. Harici kamera varsa takılı olduğundan emin ol, sonra kamera düğmesine tekrar bas.";
+    return "Kamera açılamadı (" + (n || "bilinmeyen hata") + "). Kamera düğmesine tekrar basmayı dene.";
+  }
+  async function kameraIzinAl() {
+    try { return await navigator.mediaDevices.getUserMedia({ video: GORUNTU_AYAR }); }
+    catch (e) {
+      if (e.name === "OverconstrainedError" || e.name === "NotReadableError") {
+        try { return await navigator.mediaDevices.getUserMedia({ video: true }); } catch (e2) { throw e2; }
+      }
+      throw e;
     }
+  }
+  // Kamera yokken siyah bir yedek görüntü gönderilir; kamera sonradan açılınca bağlantı koparmadan onunla değiştirilir
+  function yedekGoruntu() {
+    const c = document.createElement("canvas"); c.width = 320; c.height = 180;
+    const x = c.getContext("2d"); x.fillStyle = "#000"; x.fillRect(0, 0, 320, 180);
+    const iz = c.captureStream(1).getVideoTracks()[0];
+    setInterval(() => { x.fillRect(0, 0, 1, 1); }, 1000);
+    return iz;
+  }
+  async function medyaAl() {
+    const akis = new MediaStream();
+    try { (await navigator.mediaDevices.getUserMedia({ audio: SES_AYAR })).getAudioTracks().forEach(t => akis.addTrack(t)); }
+    catch (e) { sistem("Mikrofon açılamadı. Mikrofon izni verdiğinden emin ol."); }
+    try { (await kameraIzinAl()).getVideoTracks().forEach(t => akis.addTrack(t)); gercekKamera = true; }
+    catch (e) { gercekKamera = false; sonKameraHatasi = kameraHataMetni(e); akis.addTrack(yedekGoruntu()); }
+    return akis;
+  }
+  async function kameraAc() {
+    let yeni;
+    try { yeni = (await kameraIzinAl()).getVideoTracks()[0]; }
+    catch (e) { sonKameraHatasi = kameraHataMetni(e); sistem(sonKameraHatasi); panelAc("sohbet", true); return; }
+    const eski = yerelAkis.getVideoTracks()[0];
+    if (eski) { yerelAkis.removeTrack(eski); eski.stop(); }
+    yerelAkis.addTrack(yeni); gercekKamera = true;
+    if (medyaArama && medyaArama.peerConnection) {
+      const s = medyaArama.peerConnection.getSenders().find(x => x.track && x.track.kind === "video") ||
+                medyaArama.peerConnection.getSenders().find(x => !x.track);
+      if (s) await s.replaceTrack(yeni).catch(() => {});
+    }
+    $("benVideo").srcObject = null; $("benVideo").srcObject = yerelAkis;
+    sistem("Kamera açıldı.");
+    dugmeleriGuncelle(); durumBildir();
   }
   function saatGuncelle() { $("saat").textContent = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }); }
   setInterval(saatGuncelle, 10000); saatGuncelle();
 
   // ---------- Düğme görünümleri ----------
   function mikAcik() { const t = yerelAkis && yerelAkis.getAudioTracks()[0]; return !!(t && t.enabled); }
-  function kamAcik() { const t = yerelAkis && yerelAkis.getVideoTracks()[0]; return !!(t && t.enabled); }
+  function kamAcik() { const t = yerelAkis && yerelAkis.getVideoTracks()[0]; return !!(gercekKamera && t && t.enabled); }
   function dugmeleriGuncelle() {
     $("mikBtn").innerHTML = mikAcik() ? IKON.mik : IKON.mikYok; $("mikBtn").classList.toggle("kapali", !mikAcik());
     $("kamBtn").innerHTML = kamAcik() ? IKON.kam : IKON.kamYok; $("kamBtn").classList.toggle("kapali", !kamAcik());
@@ -329,7 +375,7 @@
     const v = $("karsiVideo"); if (v.srcObject === s) return;
     v.srcObject = s; v.play().catch(() => {});
     $("beklemeNot").classList.add("gizli");
-    karsiDurum(s.getVideoTracks().length > 0, undefined);
+    karsiDurum(karsiKam === null ? false : karsiKam, undefined);
     konusmaIzle(s, $("karsiKutu"));
   }
   function karsiAdiGoster() { $("karsiAd").textContent = karsiAdi; $("karsiAvatar").textContent = harf(karsiAdi); }
@@ -354,7 +400,7 @@
     c.on("open", () => durumBildir());
     c.on("data", d => {
       if (d.tip === "mesaj") mesajEkle(karsiAdi, d.yazi);
-      else if (d.tip === "durum") { if (d.ad) { karsiAdi = d.ad; karsiAdiGoster(); } karsiDurum(d.kam, d.mik); }
+      else if (d.tip === "durum") { if (d.ad) { karsiAdi = d.ad; karsiAdiGoster(); } karsiKam = !!d.kam; karsiDurum(d.kam, d.mik); }
       else if (d.tip === "ekranBitti") sunumKapat();
       else if (d.tip === "bitti") { durum("Ders bitti"); karsiAyrildi("Ders bitti. Görüşmek üzere!"); }
     });
@@ -457,8 +503,8 @@
   }
 
   // ---------- Yan panel ----------
-  function panelAc(tur) {
-    if (tur === null || panelTur === tur) { panelTur = null; $("yanPanel").classList.add("gizli"); }
+  function panelAc(tur, zorla) {
+    if (tur === null || (panelTur === tur && !zorla)) { panelTur = null; $("yanPanel").classList.add("gizli"); }
     else {
       panelTur = tur; $("yanPanel").classList.remove("gizli");
       $("panelBaslik").textContent = tur === "bilgi" ? "Ders bilgileri" : "Mesajlar";
@@ -475,7 +521,11 @@
 
   // ---------- Düğmeler ----------
   $("mikBtn").onclick = () => { const t = yerelAkis && yerelAkis.getAudioTracks(); if (!t || !t.length) return; const a = !t[0].enabled; t.forEach(x => x.enabled = a); dugmeleriGuncelle(); durumBildir(); };
-  $("kamBtn").onclick = () => { const t = yerelAkis && yerelAkis.getVideoTracks(); if (!t || !t.length) { sistem("Kamera bulunamadı."); return; } const a = !t[0].enabled; t.forEach(x => x.enabled = a); dugmeleriGuncelle(); durumBildir(); };
+  $("kamBtn").onclick = () => {
+    if (!yerelAkis) return;
+    if (!gercekKamera) { kameraAc(); return; }
+    const t = yerelAkis.getVideoTracks(); const a = !t[0].enabled; t.forEach(x => x.enabled = a); dugmeleriGuncelle(); durumBildir();
+  };
   $("tamBtn").onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); };
   $("ekranBtn").onclick = ekranPaylas;
   $("sunumDurdur").onclick = ekranDurdur;
@@ -520,6 +570,7 @@
     if (!navigator.mediaDevices) return;
     yerelAkis = await medyaAl();
     $("onizleme").srcObject = yerelAkis;
+    if (!gercekKamera && sonKameraHatasi) { $("girisNot").textContent = sonKameraHatasi; $("girisNot").style.color = "#c5221f"; }
   })();
 
   $("basla").onclick = async () => {
@@ -533,6 +584,7 @@
     konusmaIzle(yerelAkis, $("benKutu"));
     if (sesCtx && sesCtx.state === "suspended") sesCtx.resume();
     ogretmen ? ogretmenBasla() : ogrenciBasla();
+    if (!gercekKamera && sonKameraHatasi) { sistem(sonKameraHatasi); panelAc("sohbet", true); }
   };
 })();
 </script>

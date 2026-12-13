@@ -2,92 +2,191 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>RÇ Canlı Ders</title>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
-  :root { --mavi:#1d4ed8; --yesil:#15803d; --kirmizi:#b91c1c; --gri:#f1f5f9; --koyu:#0f172a; }
+  :root { --zemin:#202124; --kutu:#3c4043; --yazi:#e8eaed; --soluk:#9aa0a6; --mavi:#8ab4f8; --kirmizi:#ea4335; --yesil:#34a853; --panel:#fff; }
   * { box-sizing:border-box; }
-  body { margin:0; font-family:"Segoe UI",system-ui,sans-serif; background:var(--gri); color:var(--koyu); height:100vh; display:flex; flex-direction:column; }
-  header { background:var(--koyu); color:#fff; padding:10px 16px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
-  header h1 { font-size:18px; margin:0; flex:1; }
-  .durum { font-size:14px; padding:4px 10px; border-radius:999px; background:#334155; }
-  .durum.iyi { background:var(--yesil); } .durum.kotu { background:var(--kirmizi); }
-  main { flex:1; display:flex; min-height:0; }
-  .panel { width:320px; padding:16px; overflow:auto; background:#fff; border-right:1px solid #e2e8f0; display:flex; flex-direction:column; gap:12px; }
-  .sahne { flex:1; display:flex; align-items:center; justify-content:center; background:#000; position:relative; min-width:0; }
-  .sahne video { width:100%; height:100%; object-fit:contain; background:#000; }
-  .bos { color:#94a3b8; font-size:20px; text-align:center; padding:20px; position:absolute; }
-  button { font:inherit; font-size:16px; padding:12px 14px; border:0; border-radius:10px; cursor:pointer; background:var(--mavi); color:#fff; }
-  button:disabled { opacity:.45; cursor:default; }
-  button.ikincil { background:#e2e8f0; color:var(--koyu); }
-  button.tehlike { background:var(--kirmizi); }
-  button.aktif { background:var(--yesil); }
-  input, select { font:inherit; font-size:16px; padding:10px; border:1px solid #cbd5e1; border-radius:8px; width:100%; }
-  label { font-size:14px; font-weight:600; }
-  .link { font-size:13px; word-break:break-all; background:var(--gri); padding:8px; border-radius:8px; }
-  .sohbet { flex:1; min-height:120px; border:1px solid #e2e8f0; border-radius:8px; padding:8px; overflow:auto; font-size:14px; }
-  .sohbet p { margin:4px 0; } .sohbet b { color:var(--mavi); }
-  .satir { display:flex; gap:8px; }
-  .not { font-size:13px; color:#475569; }
-  .ortala { max-width:420px; margin:auto; background:#fff; padding:28px; border-radius:16px; display:flex; flex-direction:column; gap:14px; box-shadow:0 10px 30px #0002; }
+  html, body { margin:0; height:100%; }
+  body { font-family:"Segoe UI",Roboto,system-ui,sans-serif; background:var(--zemin); color:var(--yazi); display:flex; flex-direction:column; overflow:hidden; }
+  button { font:inherit; cursor:pointer; border:0; }
   .gizli { display:none !important; }
-  @media (max-width:800px){ main{flex-direction:column-reverse;} .panel{width:100%; border-right:0; max-height:40vh;} }
+
+  /* Giriş */
+  #giris { margin:auto; width:min(440px,92vw); background:#fff; color:#202124; padding:28px; border-radius:16px; display:flex; flex-direction:column; gap:14px; }
+  #giris h2 { margin:0; font-weight:500; }
+  #giris label { font-size:14px; font-weight:600; }
+  #giris input { font:inherit; font-size:16px; padding:12px; border:1px solid #dadce0; border-radius:8px; width:100%; }
+  #giris .onizleme { position:relative; aspect-ratio:16/9; background:#202124; border-radius:12px; overflow:hidden; }
+  #giris .onizleme video { width:100%; height:100%; object-fit:cover; transform:scaleX(-1); }
+  #basla { background:#1a73e8; color:#fff; padding:14px; border-radius:24px; font-size:16px; font-weight:600; }
+  #giris .not { font-size:13px; color:#5f6368; margin:0; }
+
+  /* Ders düzeni */
+  #ders { flex:1; display:flex; flex-direction:column; min-height:0; }
+  .govde { flex:1; display:flex; min-height:0; padding:12px 12px 0; gap:12px; }
+  #sahne { flex:1; min-width:0; position:relative; display:flex; gap:12px; }
+  #ekranAlan { flex:1; min-width:0; background:#000; border-radius:12px; position:relative; overflow:hidden; display:none; align-items:center; justify-content:center; }
+  #ekranAlan video { width:100%; height:100%; object-fit:contain; }
+  #sunuyorsun { text-align:center; color:var(--yazi); }
+  #sunuyorsun p { font-size:20px; margin:0 0 16px; }
+  #sunuyorsun button { background:#8ab4f8; color:#202124; padding:10px 22px; border-radius:20px; font-weight:600; }
+  #kutular { flex:1; display:flex; gap:12px; align-items:center; justify-content:center; min-width:0; }
+  .kutu { position:relative; background:var(--kutu); border-radius:12px; overflow:hidden; flex:1; max-height:100%; aspect-ratio:16/9; display:flex; align-items:center; justify-content:center; outline:3px solid transparent; transition:outline-color .15s; }
+  .kutu.konusuyor { outline-color:var(--mavi); }
+  .kutu video { width:100%; height:100%; object-fit:cover; position:absolute; inset:0; }
+  .kutu video.ayna { transform:scaleX(-1); }
+  .avatar { width:96px; height:96px; border-radius:50%; background:#5f6368; color:#fff; font-size:40px; display:flex; align-items:center; justify-content:center; z-index:1; text-transform:uppercase; }
+  .isim { position:absolute; left:10px; bottom:8px; font-size:14px; z-index:2; text-shadow:0 1px 3px #000; display:flex; align-items:center; gap:6px; }
+  .mikKapali { position:absolute; right:10px; top:10px; width:30px; height:30px; border-radius:50%; background:#0009; display:flex; align-items:center; justify-content:center; z-index:2; }
+  .mikKapali svg { width:18px; height:18px; fill:#fff; }
+
+  /* Sunum varken: ekran büyük, kameralar sağda sütun */
+  #sahne.sunum #ekranAlan { display:flex; }
+  #sahne.sunum #kutular { flex:0 0 240px; flex-direction:column; justify-content:flex-start; }
+  #sahne.sunum .kutu { flex:0 0 auto; width:100%; }
+  #sahne.sunum .avatar { width:56px; height:56px; font-size:24px; }
+
+  /* Yan panel (sohbet / ders bilgisi) */
+  #yanPanel { width:340px; background:var(--panel); color:#202124; border-radius:12px; display:flex; flex-direction:column; overflow:hidden; }
+  #yanPanel header { display:flex; align-items:center; padding:16px 16px 8px; }
+  #yanPanel header h3 { margin:0; font-weight:500; flex:1; font-size:18px; }
+  #yanPanel header button { background:none; font-size:22px; color:#5f6368; width:36px; height:36px; border-radius:50%; }
+  #yanPanel header button:hover { background:#f1f3f4; }
+  .bolum { padding:8px 16px 16px; display:flex; flex-direction:column; gap:10px; min-height:0; }
+  .bolum label { font-size:13px; font-weight:600; color:#5f6368; }
+  .link { font-size:13px; word-break:break-all; background:#f1f3f4; padding:10px; border-radius:8px; }
+  .satir { display:flex; gap:8px; }
+  .dugme2 { flex:1; background:#e8f0fe; color:#1967d2; padding:10px; border-radius:20px; font-weight:600; }
+  select { font:inherit; padding:10px; border:1px solid #dadce0; border-radius:8px; }
+  #sohbetBolum { flex:1; }
+  #sohbet { flex:1; overflow:auto; font-size:14px; display:flex; flex-direction:column; gap:10px; }
+  #sohbet .m b { display:block; font-size:13px; }
+  #sohbet .m span { white-space:pre-wrap; word-break:break-word; }
+  #sohbet .sistem { color:#5f6368; font-size:13px; font-style:italic; }
+  #mesaj { flex:1; font:inherit; padding:12px 16px; border:0; background:#f1f3f4; border-radius:24px; min-width:0; }
+  #gonder { background:none; color:#1a73e8; font-weight:600; padding:0 8px; }
+
+  /* Alt çubuk */
+  .altCubuk { height:80px; display:flex; align-items:center; padding:0 16px; gap:12px; flex-shrink:0; }
+  .altCubuk .sol { flex:1; display:flex; align-items:center; gap:10px; font-size:15px; min-width:0; overflow:hidden; white-space:nowrap; }
+  .altCubuk .orta { display:flex; gap:10px; }
+  .altCubuk .sag { flex:1; display:flex; justify-content:flex-end; gap:6px; }
+  .yuv { width:48px; height:48px; border-radius:50%; background:var(--kutu); display:flex; align-items:center; justify-content:center; position:relative; }
+  .yuv:hover { filter:brightness(1.15); }
+  .yuv svg { width:24px; height:24px; fill:#fff; }
+  .yuv.kapali { background:var(--kirmizi); }
+  .yuv.acikMavi { background:#8ab4f8; } .yuv.acikMavi svg { fill:#202124; }
+  .yuv.bitir { width:64px; border-radius:24px; background:var(--kirmizi); }
+  .yuv:disabled { opacity:.4; cursor:default; }
+  .seffaf { background:transparent; }
+  .rozet { position:absolute; top:6px; right:6px; width:10px; height:10px; border-radius:50%; background:#8ab4f8; }
+  .durum { font-size:13px; padding:3px 10px; border-radius:999px; background:#3c4043; }
+  .durum.iyi { background:#137333; } .durum.kotu { background:#a50e0e; }
+  .bilgiNot { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--soluk); font-size:15px; text-align:center; padding:12px; z-index:1; pointer-events:none; }
+
+  /* Telefon */
+  @media (max-width:800px) {
+    .govde { padding:8px 8px 0; }
+    #kutular { position:relative; }
+    #sahne:not(.sunum) #karsiKutu { position:absolute; inset:0; aspect-ratio:auto; }
+    #sahne:not(.sunum) #benKutu { position:absolute; right:10px; bottom:10px; width:30%; max-width:160px; flex:none; z-index:3; aspect-ratio:3/4; }
+    #sahne.sunum { flex-direction:column; }
+    #sahne.sunum #kutular { position:absolute; right:8px; top:8px; width:110px; z-index:3; flex-direction:column; }
+    #sahne.sunum .avatar { width:36px; height:36px; font-size:16px; }
+    #yanPanel { position:fixed; inset:0 0 80px 0; width:auto; border-radius:0; z-index:10; }
+    .altCubuk { padding:0 8px; gap:6px; }
+    .altCubuk .sol { display:none; }
+    .altCubuk .sag { flex:0; }
+    .yuv { width:44px; height:44px; }
+    #ekranBtn { display:none; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <h1>RÇ Canlı Ders</h1>
-  <span id="durum" class="durum">Hazırlanıyor…</span>
-</header>
 
-<!-- GİRİŞ EKRANI -->
-<div id="giris" class="ortala" style="margin-top:8vh">
-  <h2 id="girisBaslik" style="margin:0">Derse hoş geldin</h2>
-  <div id="ogrenciAdKutu">
+<!-- GİRİŞ -->
+<div id="giris">
+  <h2 id="girisBaslik">Derse katıl</h2>
+  <div class="onizleme"><video id="onizleme" autoplay playsinline muted></video></div>
+  <div>
     <label for="ad">Adın</label>
     <input id="ad" placeholder="Adını yaz" maxlength="30">
   </div>
   <button id="basla">Derse Katıl</button>
-  <p class="not" id="girisNot">Mikrofon izni istenecek. Öğretmeninin sesini duyman ve onun seni duyması için izin ver.</p>
+  <p class="not" id="girisNot">Kamera ve mikrofon izni istenecek. Birbirinizi görüp duyabilmeniz için izin ver.</p>
 </div>
 
-<!-- DERS EKRANI -->
-<main id="ders" class="gizli">
-  <aside class="panel">
-    <div id="ogretmenAraclari" class="gizli" style="display:flex;flex-direction:column;gap:12px">
-      <label>Öğrenci linki</label>
-      <div class="link" id="link"></div>
-      <div class="satir">
-        <button class="ikincil" id="kopyala" style="flex:1">Kopyala</button>
-        <button class="ikincil" id="whatsapp" style="flex:1">WhatsApp</button>
+<!-- DERS -->
+<div id="ders" class="gizli">
+  <div class="govde">
+    <section id="sahne">
+      <div id="ekranAlan">
+        <video id="ekran" autoplay playsinline muted></video>
+        <div id="sunuyorsun" class="gizli">
+          <p>Ekranını öğrenciye gösteriyorsun</p>
+          <button id="sunumDurdur">Paylaşımı durdur</button>
+        </div>
       </div>
-      <label for="kalite">İnternet durumu</label>
-      <select id="kalite">
-        <option value="zayif">Zayıf internet (çok hafif)</option>
-        <option value="normal" selected>Normal</option>
-        <option value="yuksek">Güçlü internet (daha akıcı)</option>
-      </select>
-      <button id="ekranBtn" disabled>Ekranımı Paylaş</button>
+      <div id="kutular">
+        <div class="kutu" id="karsiKutu">
+          <video id="karsiVideo" autoplay playsinline></video>
+          <div class="avatar" id="karsiAvatar">?</div>
+          <div class="bilgiNot" id="beklemeNot">Bekleniyor…</div>
+          <div class="mikKapali gizli" id="karsiMikIkon"><svg viewBox="0 0 24 24"><path d="M19 11h-1.7c0 .74-.16 1.43-.43 2.05l1.23 1.23c.56-.98.9-2.09.9-3.28zm-4.02.17c0-.06.02-.11.02-.17V5c0-1.66-1.34-3-3-3S9 3.34 9 5v.18l5.98 5.99zM4.27 3 3 4.27l6.01 6.01V11c0 1.66 1.33 3 2.99 3 .22 0 .44-.03.65-.08l1.66 1.66c-.71.33-1.5.52-2.31.52-2.76 0-5.3-2.1-5.3-5.1H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c.91-.13 1.77-.45 2.54-.9L19.73 21 21 19.73 4.27 3z"/></svg></div>
+          <span class="isim" id="karsiAd"></span>
+        </div>
+        <div class="kutu" id="benKutu">
+          <video id="benVideo" class="ayna" autoplay playsinline muted></video>
+          <div class="avatar" id="benAvatar">?</div>
+          <div class="mikKapali gizli" id="benMikIkon"><svg viewBox="0 0 24 24"><path d="M19 11h-1.7c0 .74-.16 1.43-.43 2.05l1.23 1.23c.56-.98.9-2.09.9-3.28zm-4.02.17c0-.06.02-.11.02-.17V5c0-1.66-1.34-3-3-3S9 3.34 9 5v.18l5.98 5.99zM4.27 3 3 4.27l6.01 6.01V11c0 1.66 1.33 3 2.99 3 .22 0 .44-.03.65-.08l1.66 1.66c-.71.33-1.5.52-2.31.52-2.76 0-5.3-2.1-5.3-5.1H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c.91-.13 1.77-.45 2.54-.9L19.73 21 21 19.73 4.27 3z"/></svg></div>
+          <span class="isim">Sen</span>
+        </div>
+      </div>
+    </section>
+
+    <aside id="yanPanel" class="gizli">
+      <header><h3 id="panelBaslik">Mesajlar</h3><button id="panelKapat" title="Kapat">✕</button></header>
+      <div class="bolum" id="bilgiBolum">
+        <label>Öğrenciye gönderilecek link</label>
+        <div class="link" id="link">Hazırlanıyor…</div>
+        <div class="satir">
+          <button class="dugme2" id="kopyala">Kopyala</button>
+          <button class="dugme2" id="whatsapp">WhatsApp</button>
+        </div>
+        <label for="kalite">İnternet durumu</label>
+        <select id="kalite">
+          <option value="zayif">Zayıf internet (çok hafif)</option>
+          <option value="normal" selected>Normal</option>
+          <option value="yuksek">Güçlü internet (daha akıcı)</option>
+        </select>
+      </div>
+      <div class="bolum" id="sohbetBolum">
+        <div id="sohbet"></div>
+        <div class="satir">
+          <input id="mesaj" placeholder="Mesaj gönder">
+          <button id="gonder">Gönder</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <div class="altCubuk">
+    <div class="sol"><span id="saat"></span><span>|</span><span>RÇ Canlı Ders</span><span id="durum" class="durum">Hazırlanıyor…</span></div>
+    <div class="orta">
+      <button class="yuv" id="mikBtn" title="Mikrofon"></button>
+      <button class="yuv" id="kamBtn" title="Kamera"></button>
+      <button class="yuv" id="ekranBtn" title="Ekranı paylaş" disabled><svg viewBox="0 0 24 24"><path d="M20 4H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h6v2H8v2h8v-2h-2v-2h6c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 12H4V6h16v10zM12 7l-4 4h3v3h2v-3h3l-4-4z"/></svg></button>
+      <button class="yuv" id="tamBtn" title="Tam ekran"><svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg></button>
+      <button class="yuv bitir" id="bitir" title="Dersten ayrıl"><svg viewBox="0 0 24 24"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.996.996 0 0 1 0-1.41C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28a11.27 11.27 0 0 0-2.67-1.85.996.996 0 0 1-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z"/></svg></button>
     </div>
-    <div class="satir">
-      <button id="mikBtn" class="aktif" style="flex:1">Mikrofon Açık</button>
-      <button id="tamBtn" class="ikincil" style="flex:1">Tam Ekran</button>
+    <div class="sag">
+      <button class="yuv seffaf" id="bilgiBtn" title="Ders bilgileri"><svg viewBox="0 0 24 24"><path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/></svg></button>
+      <button class="yuv seffaf" id="sohbetBtn" title="Mesajlar"><svg viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H5.17L4 17.17V4h16v12z"/></svg><span class="rozet gizli" id="rozet"></span></button>
     </div>
-    <label>Mesajlar</label>
-    <div class="sohbet" id="sohbet"></div>
-    <div class="satir">
-      <input id="mesaj" placeholder="Mesaj yaz…">
-      <button id="gonder">Gönder</button>
-    </div>
-    <button class="tehlike" id="bitir">Dersi Bitir</button>
-  </aside>
-  <section class="sahne" id="sahne">
-    <div class="bos" id="bos">Bağlantı bekleniyor…</div>
-    <video id="ekran" autoplay playsinline muted></video>
-    <audio id="ses" autoplay></audio>
-  </section>
-</main>
+  </div>
+</div>
 
 <script>
 (() => {
@@ -100,11 +199,17 @@
     { urls: "stun:stun1.l.google.com:19302" },
     { urls: "stun:stun.cloudflare.com:3478" }
   ]};
-  // contentHint "detail": yazı keskin kalsın, gerekirse kare hızı düşsün
+  // Ekran: yazı keskin kalsın, gerekirse kare hızı düşsün. Kamera: hafif tutulur, ses her zaman önde.
   const KALITE = {
-    zayif:  { fps: 5,  bitrate: 350_000 },
-    normal: { fps: 10, bitrate: 900_000 },
-    yuksek: { fps: 20, bitrate: 2_500_000 }
+    zayif:  { fps: 5,  bitrate: 350_000,   kam: 120_000 },
+    normal: { fps: 10, bitrate: 900_000,   kam: 300_000 },
+    yuksek: { fps: 20, bitrate: 2_500_000, kam: 700_000 }
+  };
+  const IKON = {
+    mik:    '<svg viewBox="0 0 24 24"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z"/></svg>',
+    mikYok: '<svg viewBox="0 0 24 24"><path d="M19 11h-1.7c0 .74-.16 1.43-.43 2.05l1.23 1.23c.56-.98.9-2.09.9-3.28zm-4.02.17c0-.06.02-.11.02-.17V5c0-1.66-1.34-3-3-3S9 3.34 9 5v.18l5.98 5.99zM4.27 3 3 4.27l6.01 6.01V11c0 1.66 1.33 3 2.99 3 .22 0 .44-.03.65-.08l1.66 1.66c-.71.33-1.5.52-2.31.52-2.76 0-5.3-2.1-5.3-5.1H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c.91-.13 1.77-.45 2.54-.9L19.73 21 21 19.73 4.27 3z"/></svg>',
+    kam:    '<svg viewBox="0 0 24 24"><path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/></svg>',
+    kamYok: '<svg viewBox="0 0 24 24"><path d="M21 6.5l-4 4V7c0-.55-.45-1-1-1H9.82L21 17.18V6.5zM3.27 2 2 3.27 4.73 6H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.21 0 .39-.08.54-.18L19.73 21 21 19.73 3.27 2z"/></svg>'
   };
 
   const $ = id => document.getElementById(id);
@@ -112,224 +217,321 @@
   const odaKodu = params.get("oda");
   const ogretmen = !odaKodu;
 
-  let peer, conn, sesArama, ekranArama, mikAkis, ekranAkis, karsiId = null;
+  let peer, conn, medyaArama, ekranArama, yerelAkis, ekranAkis, karsiId = null;
+  let benimAd = "", karsiAdi = ogretmen ? "Öğrenci" : "Öğretmen";
+  let sesCtx = null, panelTur = null, okunmamis = false;
 
   // ---------- Yardımcılar ----------
-  function durum(yazi, tur) {
-    const d = $("durum"); d.textContent = yazi;
-    d.className = "durum" + (tur ? " " + tur : "");
-  }
+  function durum(yazi, tur) { const d = $("durum"); d.textContent = yazi; d.className = "durum" + (tur ? " " + tur : ""); }
+  function harf(ad) { return (ad || "?").trim().charAt(0).toLocaleUpperCase("tr-TR") || "?"; }
   function mesajEkle(kim, yazi) {
-    const p = document.createElement("p");
-    const b = document.createElement("b"); b.textContent = kim + ": ";
-    p.append(b, document.createTextNode(yazi));
-    $("sohbet").append(p); $("sohbet").scrollTop = 1e9;
+    const d = document.createElement("div");
+    if (kim === null) { d.className = "sistem"; d.textContent = yazi; }
+    else { d.className = "m"; const b = document.createElement("b"); b.textContent = kim; const s = document.createElement("span"); s.textContent = yazi; d.append(b, s); }
+    $("sohbet").append(d); $("sohbet").scrollTop = 1e9;
+    if (kim !== null && kim !== "Sen" && panelTur !== "sohbet") { okunmamis = true; $("rozet").classList.remove("gizli"); }
   }
+  function sistem(yazi) { mesajEkle(null, yazi); }
+  function gonderVeri(v) { if (conn && conn.open) conn.send(v); }
   function rastgeleKod() {
     const h = "abcdefghjkmnpqrstuvwxyz23456789"; let s = "";
     for (let i = 0; i < 6; i++) s += h[Math.floor(Math.random() * h.length)];
     return s;
   }
-  async function mikrofonAl() {
-    try {
-      return await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false
-      });
-    } catch (e) {
-      mesajEkle("Sistem", "Mikrofon izni verilmedi. Sadece dinleyebilirsin.");
-      return new MediaStream();
+  async function medyaAl() {
+    const ses = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+    const goruntu = { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 15, max: 20 }, facingMode: "user" };
+    try { return await navigator.mediaDevices.getUserMedia({ audio: ses, video: goruntu }); }
+    catch (e1) {
+      try { const a = await navigator.mediaDevices.getUserMedia({ audio: ses, video: false }); sistem("Kamera açılamadı, sadece sesle devam ediliyor."); return a; }
+      catch (e2) { sistem("Kamera ve mikrofon izni verilmedi."); return new MediaStream(); }
     }
   }
-  // Sesin önceliğini yükselt: bağlantı zayıfladığında önce görüntü fedakârlık eder
-  function sesOncelikli(pc) {
-    pc.getSenders().filter(s => s.track && s.track.kind === "audio").forEach(s => {
-      const p = s.getParameters(); if (!p.encodings || !p.encodings.length) return;
-      p.encodings.forEach(e => { e.priority = "high"; e.networkPriority = "high"; e.maxBitrate = 48_000; });
+  function saatGuncelle() { $("saat").textContent = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }); }
+  setInterval(saatGuncelle, 10000); saatGuncelle();
+
+  // ---------- Düğme görünümleri ----------
+  function mikAcik() { const t = yerelAkis && yerelAkis.getAudioTracks()[0]; return !!(t && t.enabled); }
+  function kamAcik() { const t = yerelAkis && yerelAkis.getVideoTracks()[0]; return !!(t && t.enabled); }
+  function dugmeleriGuncelle() {
+    $("mikBtn").innerHTML = mikAcik() ? IKON.mik : IKON.mikYok; $("mikBtn").classList.toggle("kapali", !mikAcik());
+    $("kamBtn").innerHTML = kamAcik() ? IKON.kam : IKON.kamYok; $("kamBtn").classList.toggle("kapali", !kamAcik());
+    $("benAvatar").classList.toggle("gizli", kamAcik());
+    $("benVideo").classList.toggle("gizli", !kamAcik());
+    $("benMikIkon").classList.toggle("gizli", mikAcik());
+  }
+  function karsiDurum(kam, mik) {
+    if (kam !== undefined) { $("karsiAvatar").classList.toggle("gizli", kam); $("karsiVideo").style.visibility = kam ? "visible" : "hidden"; }
+    if (mik !== undefined) $("karsiMikIkon").classList.toggle("gizli", mik);
+  }
+  function durumBildir() { gonderVeri({ tip: "durum", kam: kamAcik(), mik: mikAcik(), ad: benimAd }); }
+
+  // ---------- Konuşan kişiyi işaretle (Meet'teki mavi çerçeve) ----------
+  function konusmaIzle(akis, kutu) {
+    if (!akis.getAudioTracks().length) return;
+    try {
+      sesCtx = sesCtx || new (window.AudioContext || window.webkitAudioContext)();
+      const kaynak = sesCtx.createMediaStreamSource(akis), an = sesCtx.createAnalyser();
+      an.fftSize = 512; kaynak.connect(an);
+      const veri = new Uint8Array(an.fftSize); let sonSes = 0;
+      const dongu = () => {
+        an.getByteTimeDomainData(veri); let t = 0;
+        for (let i = 0; i < veri.length; i++) { const x = (veri[i] - 128) / 128; t += x * x; }
+        const seviye = Math.sqrt(t / veri.length);
+        if (seviye > 0.04) sonSes = performance.now();
+        kutu.classList.toggle("konusuyor", performance.now() - sonSes < 400);
+        setTimeout(dongu, 100);
+      };
+      dongu();
+    } catch {}
+  }
+
+  // ---------- Bant genişliği ayarları ----------
+  function gondericiAyarla(pc, tur) {
+    if (!pc) return;
+    const k = KALITE[$("kalite").value];
+    pc.getSenders().forEach(s => {
+      if (!s.track) return;
+      const p = s.getParameters();
+      if (!p.encodings || !p.encodings.length) { setTimeout(() => gondericiAyarla(pc, tur), 500); return; }
+      if (s.track.kind === "audio") p.encodings.forEach(e => { e.priority = "high"; e.networkPriority = "high"; e.maxBitrate = 48_000; });
+      else if (tur === "ekran") { p.degradationPreference = "maintain-resolution"; p.encodings.forEach(e => { e.maxBitrate = k.bitrate; e.maxFramerate = k.fps; e.priority = "medium"; }); }
+      else p.encodings.forEach(e => { e.maxBitrate = k.kam; e.maxFramerate = 15; e.priority = "low"; });
       s.setParameters(p).catch(() => {});
     });
   }
-  function ekranKalitesiUygula() {
-    if (!ekranArama || !ekranArama.peerConnection) return;
-    const k = KALITE[$("kalite").value];
-    ekranArama.peerConnection.getSenders().filter(s => s.track && s.track.kind === "video").forEach(s => {
-      const p = s.getParameters(); if (!p.encodings || !p.encodings.length) { setTimeout(ekranKalitesiUygula, 500); return; }
-      p.degradationPreference = "maintain-resolution";
-      p.encodings.forEach(e => { e.maxBitrate = k.bitrate; e.maxFramerate = k.fps; e.priority = "low"; });
-      s.setParameters(p).catch(() => {});
-    });
+  function tumAyarlariUygula() {
+    if (medyaArama) gondericiAyarla(medyaArama.peerConnection, "medya");
+    if (ekranArama) gondericiAyarla(ekranArama.peerConnection, "ekran");
   }
   function baglantiIzle(pc) {
     pc.addEventListener("iceconnectionstatechange", () => {
       const s = pc.iceConnectionState;
       if (s === "connected" || s === "completed") durum("Bağlı", "iyi");
-      else if (s === "disconnected") durum("Bağlantı zayıf, bekleniyor…", "kotu");
+      else if (s === "disconnected") durum("Bağlantı zayıf…", "kotu");
       else if (s === "failed") durum("Bağlantı koptu", "kotu");
     });
-    // Basit kalite göstergesi
-    const zamanlayici = setInterval(async () => {
-      if (pc.connectionState === "closed") return clearInterval(zamanlayici);
+    const z = setInterval(async () => {
+      if (pc.connectionState === "closed") return clearInterval(z);
       try {
-        const rapor = await pc.getStats(); let rtt = null;
-        rapor.forEach(r => { if (r.type === "candidate-pair" && r.nominated && r.currentRoundTripTime != null) rtt = r.currentRoundTripTime; });
+        const r = await pc.getStats(); let rtt = null;
+        r.forEach(x => { if (x.type === "candidate-pair" && x.nominated && x.currentRoundTripTime != null) rtt = x.currentRoundTripTime; });
         if (rtt != null && (pc.iceConnectionState === "connected" || pc.iceConnectionState === "completed")) {
           const ms = Math.round(rtt * 1000);
-          durum(ms < 250 ? `Bağlı · ${ms} ms` : `Bağlı ama yavaş · ${ms} ms`, ms < 250 ? "iyi" : "kotu");
+          durum(ms < 250 ? `Bağlı · ${ms} ms` : `Yavaş · ${ms} ms`, ms < 250 ? "iyi" : "kotu");
         }
       } catch {}
     }, 3000);
   }
-  function peerOlustur(id) {
-    const p = id ? new Peer(id, { config: ICE, debug: 0 }) : new Peer({ config: ICE, debug: 0 });
-    p.on("disconnected", () => { durum("Sunucuya yeniden bağlanılıyor…", "kotu"); setTimeout(() => !p.destroyed && p.reconnect(), 1500); });
-    return p;
+
+  // ---------- Karşı tarafın görüntüsü ----------
+  function karsiAkisGeldi(s) {
+    const v = $("karsiVideo"); if (v.srcObject === s) return;
+    v.srcObject = s; v.play().catch(() => {});
+    $("beklemeNot").classList.add("gizli");
+    karsiDurum(s.getVideoTracks().length > 0, undefined);
+    konusmaIzle(s, $("karsiKutu"));
   }
+  function karsiAdiGoster() { $("karsiAd").textContent = karsiAdi; $("karsiAvatar").textContent = harf(karsiAdi); }
+  function karsiAyrildi(yazi) {
+    $("karsiVideo").srcObject = null; karsiDurum(false, true);
+    $("beklemeNot").textContent = yazi; $("beklemeNot").classList.remove("gizli");
+    sunumKapat();
+  }
+
+  // ---------- Sunum (ekran paylaşımı) görünümü ----------
+  function sunumAc(akis, benim) {
+    $("sahne").classList.add("sunum");
+    const v = $("ekran");
+    if (benim) { v.srcObject = null; v.classList.add("gizli"); $("sunuyorsun").classList.remove("gizli"); }
+    else { v.classList.remove("gizli"); $("sunuyorsun").classList.add("gizli"); v.srcObject = akis; v.play().catch(() => {}); }
+  }
+  function sunumKapat() { $("sahne").classList.remove("sunum"); $("ekran").srcObject = null; }
+
+  // ---------- Veri kanalı ----------
   function veriBagla(c) {
     conn = c;
+    c.on("open", () => durumBildir());
     c.on("data", d => {
-      if (d.tip === "mesaj") mesajEkle(d.kim, d.yazi);
-      else if (d.tip === "ekranBitti") { $("ekran").srcObject = null; $("bos").textContent = "Öğretmen ekran paylaşımını durdurdu."; $("bos").classList.remove("gizli"); }
-      else if (d.tip === "bitti") { durum("Ders bitti"); $("bos").textContent = "Ders bitti. Görüşmek üzere!"; $("bos").classList.remove("gizli"); }
+      if (d.tip === "mesaj") mesajEkle(karsiAdi, d.yazi);
+      else if (d.tip === "durum") { if (d.ad) { karsiAdi = d.ad; karsiAdiGoster(); } karsiDurum(d.kam, d.mik); }
+      else if (d.tip === "ekranBitti") sunumKapat();
+      else if (d.tip === "bitti") { durum("Ders bitti"); karsiAyrildi("Ders bitti. Görüşmek üzere!"); }
     });
-    c.on("close", () => { if (ogretmen) { durum("Öğrenci ayrıldı", "kotu"); $("ekranBtn").disabled = true; karsiId = null; } else durum("Bağlantı kapandı", "kotu"); });
+    c.on("close", () => {
+      if (ogretmen) { durum("Öğrenci ayrıldı", "kotu"); $("ekranBtn").disabled = true; karsiId = null; conn = null; if (ekranAkis) ekranDurdur(); karsiAyrildi("Öğrenci ayrıldı. Linkten tekrar girebilir."); }
+      else { durum("Bağlantı kapandı", "kotu"); karsiAyrildi("Bağlantı kapandı. Sayfayı yenileyerek tekrar katılabilirsin."); }
+    });
+  }
+  function peerOlustur(id) {
+    const p = id ? new Peer(id, { config: ICE, debug: 0 }) : new Peer({ config: ICE, debug: 0 });
+    p.on("disconnected", () => { setTimeout(() => !p.destroyed && p.reconnect(), 1500); });
+    return p;
+  }
+  function medyaAramasiKur(call) {
+    medyaArama = call;
+    call.on("stream", karsiAkisGeldi);
+    if (call.peerConnection) { baglantiIzle(call.peerConnection); setTimeout(() => gondericiAyarla(call.peerConnection, "medya"), 1500); }
   }
 
   // ---------- ÖĞRETMEN ----------
-  async function ogretmenBasla() {
-    mikAkis = await mikrofonAl();
+  function ogretmenBasla() {
     let kod = localStorage.getItem("rcCanliDersKod") || rastgeleKod();
     const kur = () => {
       peer = peerOlustur(ONEK + kod);
       peer.on("open", () => {
         try { localStorage.setItem("rcCanliDersKod", kod); } catch {}
-        const link = SITE + "?oda=" + kod;
-        $("link").textContent = link;
+        $("link").textContent = SITE + "?oda=" + kod;
         durum("Öğrenci bekleniyor…");
-        $("bos").textContent = "Öğrenciye linki gönder. Katılınca burada haber vereceğim.";
+        $("beklemeNot").textContent = "Öğrenci bekleniyor… Linki göndermek için sağ alttaki ⓘ düğmesine bas.";
       });
       peer.on("error", e => {
         if (e.type === "unavailable-id") { kod = rastgeleKod(); peer.destroy(); kur(); }
-        else mesajEkle("Sistem", "Hata: " + e.type);
+        else if (e.type !== "peer-unavailable") sistem("Hata: " + e.type);
       });
       peer.on("connection", c => {
-        if (conn && conn.open) { c.on("open", () => { c.send({ tip: "mesaj", kim: "Sistem", yazi: "Derste zaten bir öğrenci var." }); setTimeout(() => c.close(), 500); }); return; }
+        if (conn && conn.open) { c.on("open", () => { c.send({ tip: "mesaj", yazi: "Derste zaten bir öğrenci var." }); setTimeout(() => c.close(), 500); }); return; }
         karsiId = c.peer; veriBagla(c);
         c.on("open", () => {
-          const ad = (c.metadata && c.metadata.ad) || "Öğrenci";
-          mesajEkle("Sistem", ad + " derse katıldı.");
-          $("bos").textContent = ad + " bağlandı. \"Ekranımı Paylaş\" ile başlayabilirsin.";
+          karsiAdi = (c.metadata && c.metadata.ad) || "Öğrenci"; karsiAdiGoster();
+          sistem(karsiAdi + " derse katıldı.");
           $("ekranBtn").disabled = false;
+          if (panelTur === "bilgi") panelAc(null);
         });
       });
       peer.on("call", call => {
-        if (call.metadata && call.metadata.tur === "ses") {
-          sesArama = call; call.answer(mikAkis);
-          call.on("stream", s => { $("ses").srcObject = s; });
-          if (call.peerConnection) { baglantiIzle(call.peerConnection); setTimeout(() => sesOncelikli(call.peerConnection), 1500); }
-        }
+        if (call.metadata && call.metadata.tur === "medya") { call.answer(yerelAkis); medyaAramasiKur(call); }
       });
     };
     kur();
+    panelAc("bilgi");
   }
   async function ekranPaylas() {
     if (ekranAkis) return ekranDurdur();
     if (!karsiId) return;
     const k = KALITE[$("kalite").value];
-    try {
-      ekranAkis = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: k.fps, max: 30 } }, audio: false });
-    } catch { return; }
+    try { ekranAkis = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: k.fps, max: 30 } }, audio: false }); }
+    catch { return; }
     const iz = ekranAkis.getVideoTracks()[0];
     try { iz.contentHint = "detail"; } catch {}
     iz.onended = ekranDurdur;
-    $("ekran").srcObject = ekranAkis; $("bos").classList.add("gizli");
+    sunumAc(ekranAkis, true);
     ekranArama = peer.call(karsiId, ekranAkis, { metadata: { tur: "ekran" } });
-    setTimeout(ekranKalitesiUygula, 800);
-    $("ekranBtn").textContent = "Paylaşımı Durdur"; $("ekranBtn").classList.add("tehlike");
+    setTimeout(() => gondericiAyarla(ekranArama.peerConnection, "ekran"), 800);
+    $("ekranBtn").classList.add("acikMavi");
   }
   function ekranDurdur() {
     if (ekranAkis) ekranAkis.getTracks().forEach(t => t.stop());
     ekranAkis = null;
     if (ekranArama) ekranArama.close(); ekranArama = null;
-    if (conn && conn.open) conn.send({ tip: "ekranBitti" });
-    $("ekran").srcObject = null; $("bos").textContent = "Ekran paylaşımı durdu."; $("bos").classList.remove("gizli");
-    $("ekranBtn").textContent = "Ekranımı Paylaş"; $("ekranBtn").classList.remove("tehlike");
+    gonderVeri({ tip: "ekranBitti" });
+    sunumKapat(); $("ekranBtn").classList.remove("acikMavi");
   }
 
   // ---------- ÖĞRENCİ ----------
-  async function ogrenciBasla() {
-    const ad = $("ad").value.trim() || "Öğrenci";
-    try { localStorage.setItem("rcCanliDersAd", ad); } catch {}
-    mikAkis = await mikrofonAl();
+  function ogrenciBasla() {
     peer = peerOlustur(null);
     durum("Öğretmene bağlanılıyor…");
+    $("beklemeNot").textContent = "Öğretmene bağlanılıyor…";
     peer.on("open", () => {
-      const c = peer.connect(ONEK + odaKodu, { metadata: { ad }, reliable: true });
+      const c = peer.connect(ONEK + odaKodu, { metadata: { ad: benimAd }, reliable: true });
       veriBagla(c);
-      c.on("open", () => { mesajEkle("Sistem", "Derse bağlandın."); $("bos").textContent = "Öğretmen ekranını paylaşınca burada görünecek."; });
-      sesArama = peer.call(ONEK + odaKodu, mikAkis, { metadata: { tur: "ses" } });
-      sesArama.on("stream", s => { $("ses").srcObject = s; });
-      if (sesArama.peerConnection) { baglantiIzle(sesArama.peerConnection); setTimeout(() => sesOncelikli(sesArama.peerConnection), 1500); }
+      c.on("open", () => sistem("Derse bağlandın."));
+      const call = peer.call(ONEK + odaKodu, yerelAkis, {
+        metadata: { tur: "medya" },
+        constraints: { offerToReceiveAudio: true, offerToReceiveVideo: true }
+      });
+      medyaAramasiKur(call);
     });
     peer.on("call", call => {
       if (call.metadata && call.metadata.tur === "ekran") {
         ekranArama = call; call.answer();
-        call.on("stream", s => { const v = $("ekran"); v.srcObject = s; v.play().catch(() => {}); $("bos").classList.add("gizli"); });
+        call.on("stream", s => sunumAc(s, false));
+        call.on("close", sunumKapat);
       }
     });
     peer.on("error", e => {
-      if (e.type === "peer-unavailable") { durum("Öğretmen henüz derste değil", "kotu"); $("bos").textContent = "Öğretmenin dersi henüz açmamış. Biraz sonra sayfayı yenile."; }
-      else mesajEkle("Sistem", "Hata: " + e.type);
+      if (e.type === "peer-unavailable") { durum("Öğretmen henüz derste değil", "kotu"); $("beklemeNot").textContent = "Öğretmenin dersi henüz açmamış. Biraz sonra sayfayı yenile."; }
+      else sistem("Hata: " + e.type);
     });
   }
 
-  // ---------- Ortak düğmeler ----------
-  $("mikBtn").onclick = () => {
-    const izler = mikAkis ? mikAkis.getAudioTracks() : [];
-    if (!izler.length) return;
-    const acik = !izler[0].enabled; izler.forEach(t => t.enabled = acik);
-    $("mikBtn").textContent = acik ? "Mikrofon Açık" : "Mikrofon Kapalı";
-    $("mikBtn").className = acik ? "aktif" : "tehlike";
-    $("mikBtn").style.flex = "1";
-  };
-  $("tamBtn").onclick = () => {
-    if (document.fullscreenElement) document.exitFullscreen();
-    else $("sahne").requestFullscreen().catch(() => {});
-  };
+  // ---------- Yan panel ----------
+  function panelAc(tur) {
+    if (tur === null || panelTur === tur) { panelTur = null; $("yanPanel").classList.add("gizli"); }
+    else {
+      panelTur = tur; $("yanPanel").classList.remove("gizli");
+      $("panelBaslik").textContent = tur === "bilgi" ? "Ders bilgileri" : "Mesajlar";
+      $("bilgiBolum").classList.toggle("gizli", tur !== "bilgi");
+      $("sohbetBolum").classList.toggle("gizli", tur !== "sohbet");
+      if (tur === "sohbet") { okunmamis = false; $("rozet").classList.add("gizli"); setTimeout(() => $("mesaj").focus(), 50); }
+    }
+    $("bilgiBtn").classList.toggle("acikMavi", panelTur === "bilgi");
+    $("sohbetBtn").classList.toggle("acikMavi", panelTur === "sohbet");
+  }
+  $("bilgiBtn").onclick = () => panelAc("bilgi");
+  $("sohbetBtn").onclick = () => panelAc("sohbet");
+  $("panelKapat").onclick = () => panelAc(null);
+
+  // ---------- Düğmeler ----------
+  $("mikBtn").onclick = () => { const t = yerelAkis && yerelAkis.getAudioTracks(); if (!t || !t.length) return; const a = !t[0].enabled; t.forEach(x => x.enabled = a); dugmeleriGuncelle(); durumBildir(); };
+  $("kamBtn").onclick = () => { const t = yerelAkis && yerelAkis.getVideoTracks(); if (!t || !t.length) { sistem("Kamera bulunamadı."); return; } const a = !t[0].enabled; t.forEach(x => x.enabled = a); dugmeleriGuncelle(); durumBildir(); };
+  $("tamBtn").onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); };
+  $("ekranBtn").onclick = ekranPaylas;
+  $("sunumDurdur").onclick = ekranDurdur;
+  $("kalite").onchange = tumAyarlariUygula;
   function gonder() {
-    const yazi = $("mesaj").value.trim(); if (!yazi || !conn || !conn.open) return;
-    const kim = ogretmen ? "Öğretmen" : ($("ad").value.trim() || "Öğrenci");
-    conn.send({ tip: "mesaj", kim, yazi }); mesajEkle("Sen", yazi); $("mesaj").value = "";
+    const yazi = $("mesaj").value.trim(); if (!yazi) return;
+    if (!conn || !conn.open) { sistem("Henüz bağlı kimse yok."); return; }
+    gonderVeri({ tip: "mesaj", yazi }); mesajEkle("Sen", yazi); $("mesaj").value = "";
   }
   $("gonder").onclick = gonder;
   $("mesaj").addEventListener("keydown", e => { if (e.key === "Enter") gonder(); });
   $("bitir").onclick = () => {
-    if (!confirm("Dersi bitirmek istiyor musun?")) return;
-    if (conn && conn.open) conn.send({ tip: "bitti" });
+    if (!confirm(ogretmen ? "Dersi bitirmek istiyor musun?" : "Dersten ayrılmak istiyor musun?")) return;
+    gonderVeri({ tip: "bitti" });
     setTimeout(() => {
-      [ekranAkis, mikAkis].forEach(a => a && a.getTracks().forEach(t => t.stop()));
+      [ekranAkis, yerelAkis].forEach(a => a && a.getTracks().forEach(t => t.stop()));
       if (peer) peer.destroy();
-      durum("Ders bitti"); $("bos").textContent = "Ders bitti."; $("bos").classList.remove("gizli");
+      durum("Ders bitti"); karsiAyrildi("Ders bitti.");
+      $("benVideo").srcObject = null;
     }, 300);
   };
-  $("kopyala").onclick = () => navigator.clipboard.writeText($("link").textContent).then(() => mesajEkle("Sistem", "Link kopyalandı."));
+  $("kopyala").onclick = () => navigator.clipboard.writeText($("link").textContent).then(() => sistem("Link kopyalandı."));
   $("whatsapp").onclick = () => window.open("https://wa.me/?text=" + encodeURIComponent("Derse katılmak için tıkla: " + $("link").textContent), "_blank");
-  $("ekranBtn").onclick = ekranPaylas;
-  $("kalite").onchange = ekranKalitesiUygula;
 
   // ---------- Açılış ----------
+  const adAnahtar = ogretmen ? "rcCanliDersOgretmenAd" : "rcCanliDersAd";
+  try { $("ad").value = localStorage.getItem(adAnahtar) || ""; } catch {}
   if (ogretmen) {
-    $("girisBaslik").textContent = "Öğretmen paneli";
-    $("ogrenciAdKutu").classList.add("gizli");
+    $("girisBaslik").textContent = "Dersi başlat";
     $("basla").textContent = "Dersi Başlat";
-    $("girisNot").textContent = "Mikrofon izni istenecek. Sonra öğrenciye göndereceğin link oluşacak.";
-    $("ogretmenAraclari").classList.remove("gizli");
-    durum("Hazır");
+    $("ad").placeholder = "Öğrencinin göreceği adın (örn. Rıfat Hoca)";
+    $("girisNot").textContent = "Kamera ve mikrofon izni istenecek. Sonra öğrenciye göndereceğin link oluşacak.";
   } else {
-    try { $("ad").value = localStorage.getItem("rcCanliDersAd") || ""; } catch {}
-    durum("Hazır");
+    $("bilgiBtn").classList.add("gizli");
+    $("ekranBtn").classList.add("gizli");
   }
-  if (!navigator.mediaDevices) { durum("Bu tarayıcı desteklemiyor", "kotu"); }
-  $("basla").onclick = () => {
+  karsiAdiGoster();
+  if (!navigator.mediaDevices) { $("girisNot").textContent = "Bu tarayıcı desteklemiyor. Chrome, Edge ya da Safari'nin güncel sürümünü kullan."; }
+
+  // Giriş ekranında kamera önizlemesi
+  (async () => {
+    if (!navigator.mediaDevices) return;
+    yerelAkis = await medyaAl();
+    $("onizleme").srcObject = yerelAkis;
+  })();
+
+  $("basla").onclick = async () => {
+    benimAd = $("ad").value.trim() || (ogretmen ? "Öğretmen" : "Öğrenci");
+    try { localStorage.setItem(adAnahtar, benimAd); } catch {}
+    if (!yerelAkis) yerelAkis = await medyaAl();
+    $("onizleme").srcObject = null;
     $("giris").classList.add("gizli"); $("ders").classList.remove("gizli");
+    $("benVideo").srcObject = yerelAkis; $("benAvatar").textContent = harf(benimAd);
+    dugmeleriGuncelle();
+    konusmaIzle(yerelAkis, $("benKutu"));
+    if (sesCtx && sesCtx.state === "suspended") sesCtx.resume();
     ogretmen ? ogretmenBasla() : ogrenciBasla();
   };
 })();

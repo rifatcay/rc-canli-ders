@@ -86,6 +86,17 @@
   .durum.iyi { background:#137333; } .durum.kotu { background:#a50e0e; }
   .bilgiNot { position:absolute; left:0; right:0; bottom:13%; color:var(--soluk); font-size:15px; text-align:center; padding:0 16px; z-index:1; pointer-events:none; }
 
+  /* İzin penceresi */
+  #izinPen { position:fixed; inset:0; background:#000a; z-index:50; display:flex; align-items:center; justify-content:center; padding:16px; }
+  #izinPen .kart { background:#fff; color:#202124; width:min(460px,100%); border-radius:16px; padding:24px; display:flex; flex-direction:column; gap:14px; }
+  #izinPen h3 { margin:0; font-size:20px; font-weight:500; display:flex; align-items:center; gap:10px; }
+  #izinPen h3 svg { width:28px; height:28px; fill:#ea4335; }
+  #izinPen p { margin:0; font-size:15px; color:#3c4043; line-height:1.5; }
+  #izinPen ol { margin:0; padding-left:22px; font-size:15px; line-height:1.7; color:#3c4043; }
+  #izinPen .anaDugme { background:#1a73e8; color:#fff; padding:14px; border-radius:24px; font-size:16px; font-weight:600; }
+  #izinPen .ikinciDugme { background:none; color:#1a73e8; font-weight:600; padding:8px; }
+  #izinPen .adimlar { background:#f1f3f4; border-radius:12px; padding:14px; }
+
   /* Telefon */
   @media (max-width:800px) {
     .govde { padding:8px 8px 0; }
@@ -188,6 +199,20 @@
   </div>
 </div>
 
+<div id="izinPen" class="gizli">
+  <div class="kart">
+    <h3><svg viewBox="0 0 24 24"><path d="M21 6.5l-4 4V7c0-.55-.45-1-1-1H9.82L21 17.18V6.5zM3.27 2 2 3.27 4.73 6H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.21 0 .39-.08.54-.18L19.73 21 21 19.73 3.27 2z"/></svg><span id="izinBaslik">Kamera izni gerekli</span></h3>
+    <p id="izinAciklama">Birbirinizi görebilmeniz için kamerana izin vermen gerekiyor.</p>
+    <button class="anaDugme" id="izinVerBtn">İzin Ver</button>
+    <div class="adimlar gizli" id="izinAdimlar">
+      <p style="margin-bottom:6px"><b>İzin penceresi açılmadıysa</b> tarayıcı izni engellemiş demektir. Şöyle aç:</p>
+      <ol id="izinAdimListe"></ol>
+      <p style="margin-top:6px;font-size:13px;color:#5f6368">İzni açtığın anda kamera kendiliğinden açılacak.</p>
+    </div>
+    <button class="ikinciDugme" id="izinKapat">Şimdilik kamerasız devam et</button>
+  </div>
+</div>
+
 <script>
 (() => {
   // ---------- Ayarlar ----------
@@ -240,7 +265,7 @@
   }
   const SES_AYAR = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
   const GORUNTU_AYAR = { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 15, max: 20 }, facingMode: "user" };
-  let gercekKamera = false, sonKameraHatasi = "";
+  let gercekKamera = false, sonKameraHatasi = "", kameraIzinYok = false, mikIzinYok = false;
 
   function kameraHataMetni(e) {
     const n = e && e.name;
@@ -272,15 +297,92 @@
   async function medyaAl() {
     const akis = new MediaStream();
     try { (await navigator.mediaDevices.getUserMedia({ audio: SES_AYAR })).getAudioTracks().forEach(t => akis.addTrack(t)); }
-    catch (e) { sistem("Mikrofon açılamadı. Mikrofon izni verdiğinden emin ol."); }
+    catch (e) { mikIzinYok = (e.name === "NotAllowedError" || e.name === "SecurityError"); if (!mikIzinYok) sistem("Mikrofon açılamadı (" + e.name + ")."); }
     try { (await kameraIzinAl()).getVideoTracks().forEach(t => akis.addTrack(t)); gercekKamera = true; }
-    catch (e) { gercekKamera = false; sonKameraHatasi = kameraHataMetni(e); akis.addTrack(yedekGoruntu()); }
+    catch (e) { gercekKamera = false; kameraIzinYok = (e.name === "NotAllowedError" || e.name === "SecurityError"); sonKameraHatasi = kameraHataMetni(e); akis.addTrack(yedekGoruntu()); }
     return akis;
   }
-  async function kameraAc() {
+  // ---------- İzin penceresi ----------
+  const telefon = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  let izinTur = "kamera", izinIzleyici = null;
+  function izinAdimlari(tur) {
+    const ad = tur === "kamera" ? "Kamera" : "Mikrofon";
+    if (telefon) return [
+      "Adres çubuğunun solundaki kilit (veya ayar) simgesine dokun.",
+      "\"İzinler\" ya da \"Site ayarları\" bölümünü aç.",
+      ad + " için \"İzin ver\" seç.",
+      "Olmazsa telefonun Ayarlar → Uygulamalar → Chrome (veya Safari) → İzinler bölümünden " + ad.toLowerCase() + " iznini aç."
+    ];
+    return [
+      "Pencerenin sol üst köşesindeki simgeye (kilit ya da ⓘ) tıkla.",
+      ad + " seçeneğini \"İzin ver\" yap.",
+      "Orada " + ad.toLowerCase() + " görünmüyorsa: Windows Ayarlar → Gizlilik ve güvenlik → " + ad + " → \"Masaüstü uygulamalarının erişmesine izin ver\" seçeneğini aç.",
+      "Kamera başka bir programda açıksa (Zoom, Meet) o programı kapat."
+    ];
+  }
+  async function izinDurumu(tur) {
+    try { return (await navigator.permissions.query({ name: tur === "kamera" ? "camera" : "microphone" })).state; }
+    catch { return "bilinmiyor"; }
+  }
+  async function izinPenceresiAc(tur, ozelAciklama) {
+    izinTur = tur;
+    $("izinBaslik").textContent = tur === "kamera" ? "Kamera izni gerekli" : "Mikrofon izni gerekli";
+    $("izinAciklama").textContent = tur === "kamera" ? "Birbirinizi görebilmeniz için kamerana izin vermen gerekiyor." : "Birbirinizi duyabilmeniz için mikrofonuna izin vermen gerekiyor.";
+    $("izinKapat").textContent = tur === "kamera" ? "Şimdilik kamerasız devam et" : "Şimdilik mikrofonsuz devam et";
+    const liste = $("izinAdimListe"); liste.innerHTML = "";
+    izinAdimlari(tur).forEach(a => { const li = document.createElement("li"); li.textContent = a; liste.append(li); });
+    const durum = await izinDurumu(tur);
+    if (ozelAciklama) { $("izinBaslik").textContent = tur === "kamera" ? "Kamera açılamadı" : "Mikrofon açılamadı"; $("izinAciklama").textContent = ozelAciklama; $("izinVerBtn").textContent = "Tekrar Dene"; }
+    else $("izinVerBtn").textContent = "İzin Ver";
+    $("izinAdimlar").classList.toggle("gizli", durum !== "denied" && !ozelAciklama);
+    $("izinPen").classList.remove("gizli");
+    // İzin ayarlardan açılınca kendiliğinden devam et
+    try {
+      const st = await navigator.permissions.query({ name: tur === "kamera" ? "camera" : "microphone" });
+      if (izinIzleyici) izinIzleyici.onchange = null;
+      izinIzleyici = st;
+      st.onchange = () => { if (st.state === "granted") izinVerildi(); else if (st.state === "denied") $("izinAdimlar").classList.remove("gizli"); };
+    } catch {}
+  }
+  function izinPenceresiKapat() { $("izinPen").classList.add("gizli"); }
+  async function izinVerildi() {
+    izinPenceresiKapat();
+    if (izinTur === "kamera") { if (!gercekKamera) await kameraAc(true); }
+    else await mikrofonAc();
+  }
+  async function mikrofonAc() {
+    try {
+      const yeni = (await navigator.mediaDevices.getUserMedia({ audio: SES_AYAR })).getAudioTracks()[0];
+      yerelAkis.getAudioTracks().forEach(t => { yerelAkis.removeTrack(t); t.stop(); });
+      yerelAkis.addTrack(yeni);
+      if (medyaArama && medyaArama.peerConnection) {
+        const s = medyaArama.peerConnection.getSenders().find(x => (x.track && x.track.kind === "audio"));
+        if (s) await s.replaceTrack(yeni).catch(() => {});
+      }
+      sistem("Mikrofon açıldı."); dugmeleriGuncelle(); durumBildir();
+      return true;
+    } catch (e) { return e; }
+  }
+  $("izinVerBtn").onclick = async () => {
+    if (izinTur === "kamera") {
+      const ok = await kameraAc(true);
+      if (ok === true) { izinPenceresiKapat(); return; }
+    } else {
+      const ok = await mikrofonAc();
+      if (ok === true) { izinPenceresiKapat(); return; }
+    }
+    $("izinAdimlar").classList.remove("gizli");
+  };
+  $("izinKapat").onclick = izinPenceresiKapat;
+
+  async function kameraAc(sessiz) {
     let yeni;
     try { yeni = (await kameraIzinAl()).getVideoTracks()[0]; }
-    catch (e) { sonKameraHatasi = kameraHataMetni(e); sistem(sonKameraHatasi); panelAc("sohbet", true); return; }
+    catch (e) {
+      sonKameraHatasi = kameraHataMetni(e);
+      if (e.name === "NotAllowedError" || e.name === "SecurityError") { if (!sessiz) izinPenceresiAc("kamera"); return e; }
+      if (!sessiz) izinPenceresiAc("kamera", sonKameraHatasi); return e;
+    }
     const eski = yerelAkis.getVideoTracks()[0];
     if (eski) { yerelAkis.removeTrack(eski); eski.stop(); }
     yerelAkis.addTrack(yeni); gercekKamera = true;
@@ -292,6 +394,7 @@
     $("benVideo").srcObject = null; $("benVideo").srcObject = yerelAkis;
     sistem("Kamera açıldı.");
     dugmeleriGuncelle(); durumBildir();
+    return true;
   }
   function saatGuncelle() { $("saat").textContent = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }); }
   setInterval(saatGuncelle, 10000); saatGuncelle();
@@ -520,7 +623,7 @@
   $("panelKapat").onclick = () => panelAc(null);
 
   // ---------- Düğmeler ----------
-  $("mikBtn").onclick = () => { const t = yerelAkis && yerelAkis.getAudioTracks(); if (!t || !t.length) return; const a = !t[0].enabled; t.forEach(x => x.enabled = a); dugmeleriGuncelle(); durumBildir(); };
+  $("mikBtn").onclick = async () => { const t = yerelAkis && yerelAkis.getAudioTracks(); if (!t || !t.length) { const ok = await mikrofonAc(); if (ok !== true) izinPenceresiAc("mikrofon"); return; } const a = !t[0].enabled; t.forEach(x => x.enabled = a); dugmeleriGuncelle(); durumBildir(); };
   $("kamBtn").onclick = () => {
     if (!yerelAkis) return;
     if (!gercekKamera) { kameraAc(); return; }
@@ -584,7 +687,9 @@
     konusmaIzle(yerelAkis, $("benKutu"));
     if (sesCtx && sesCtx.state === "suspended") sesCtx.resume();
     ogretmen ? ogretmenBasla() : ogrenciBasla();
-    if (!gercekKamera && sonKameraHatasi) { sistem(sonKameraHatasi); panelAc("sohbet", true); }
+    if (mikIzinYok) izinPenceresiAc("mikrofon");
+    else if (kameraIzinYok) izinPenceresiAc("kamera");
+    else if (!gercekKamera && sonKameraHatasi) izinPenceresiAc("kamera", sonKameraHatasi);
   };
 })();
 </script>

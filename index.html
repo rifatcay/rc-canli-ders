@@ -33,13 +33,10 @@
   #sunuyorsun p { font-size:20px; margin:0 0 16px; }
   #sunuyorsun button { background:#8ab4f8; color:#202124; padding:10px 22px; border-radius:20px; font-weight:600; }
   #kutular { flex:1; display:flex; gap:12px; align-items:center; justify-content:center; min-width:0; }
-  .kutu { position:relative; background:var(--kutu); border-radius:12px; overflow:hidden; flex:1; max-height:100%; aspect-ratio:16/9; display:flex; align-items:center; justify-content:center; container-type:size; }
-  /* Kamera görüntüsü daire içinde */
-  .kutu video { position:absolute; left:50%; top:50%; width:min(90cqw, 90cqh); height:min(90cqw, 90cqh); transform:translate(-50%,-50%); border-radius:50%; object-fit:cover; background:#202124; box-shadow:0 0 0 0 transparent; transition:box-shadow .15s; }
-  .kutu video.ayna { transform:translate(-50%,-50%) scaleX(-1); }
-  .kutu.konusuyor video { box-shadow:0 0 0 4px var(--mavi); }
-  .kutu .avatar { transition:box-shadow .15s; }
-  .kutu.konusuyor .avatar { box-shadow:0 0 0 4px var(--mavi); }
+  .kutu { position:relative; background:var(--kutu); border-radius:12px; overflow:hidden; flex:1; max-height:100%; aspect-ratio:16/9; display:flex; align-items:center; justify-content:center; outline:3px solid transparent; transition:outline-color .15s; }
+  .kutu.konusuyor { outline-color:var(--mavi); }
+  .kutu video { width:100%; height:100%; object-fit:cover; position:absolute; inset:0; }
+  .kutu video.ayna { transform:scaleX(-1); }
   .avatar { width:96px; height:96px; border-radius:50%; background:#5f6368; color:#fff; font-size:40px; display:flex; align-items:center; justify-content:center; z-index:1; text-transform:uppercase; }
   .isim { position:absolute; left:10px; bottom:8px; font-size:14px; z-index:2; text-shadow:0 1px 3px #000; display:flex; align-items:center; gap:6px; }
   .mikKapali { position:absolute; right:10px; top:10px; width:30px; height:30px; border-radius:50%; background:#0009; display:flex; align-items:center; justify-content:center; z-index:2; }
@@ -278,10 +275,10 @@
   ]};
   // Ekran: yazı keskin kalsın, gerekirse kare hızı düşsün. Kamera: hafif tutulur, ses her zaman önde.
   const KALITE = {
-    oto:    { fps: 15, bitrate: 2_500_000, kam: 1_200_000 },   // üst sınırlar; gerçek değer ağ ölçümüne göre ayarlanır
-    zayif:  { fps: 5,  bitrate: 350_000,   kam: 120_000 },
-    normal: { fps: 10, bitrate: 900_000,   kam: 400_000 },
-    yuksek: { fps: 20, bitrate: 2_500_000, kam: 1_200_000 }
+    oto:    { fps: 30, bitrate: 2_500_000, kam: 1_200_000 },   // üst sınırlar; gerçek değer ağ ölçümüne göre ayarlanır
+    zayif:  { fps: 10, bitrate: 400_000,   kam: 120_000 },
+    normal: { fps: 20, bitrate: 1_200_000, kam: 400_000 },
+    yuksek: { fps: 30, bitrate: 3_000_000, kam: 1_200_000 }
   };
   const SES_BIT = 64_000;
   // Opus ses ayarları: kayıp paketleri telafi (FEC), sessizlikte kesmeme, yüksek ses kalitesi
@@ -751,7 +748,7 @@
       const p = s.getParameters();
       if (!p.encodings || !p.encodings.length) { setTimeout(() => gondericiAyarla(pc, tur, hedefBit), 500); return; }
       if (s.track.kind === "audio") p.encodings.forEach(e => { e.priority = "high"; e.networkPriority = "high"; e.maxBitrate = SES_BIT; });
-      else if (tur === "ekran") { p.degradationPreference = "maintain-resolution"; p.encodings.forEach(e => { e.maxBitrate = hedefBit || k.bitrate; e.maxFramerate = k.fps; e.priority = "medium"; e.networkPriority = "medium"; }); }
+      else if (tur === "ekran") { p.degradationPreference = "balanced"; p.encodings.forEach(e => { e.maxBitrate = hedefBit || k.bitrate; e.maxFramerate = k.fps; e.priority = "medium"; e.networkPriority = "medium"; }); }
       else { p.degradationPreference = "balanced"; p.encodings.forEach(e => { e.maxBitrate = hedefBit || k.kam; e.maxFramerate = 24; e.priority = "low"; }); }
       s.setParameters(p).catch(() => {});
     });
@@ -953,7 +950,7 @@
     if (!karsiId) return;
     const k = KALITE[$("kalite").value];
     const pipAcildi = await kameralariUsteAl();
-    try { ekranAkis = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: k.fps, max: 30 } }, audio: false }); }
+    try { ekranAkis = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 30, max: 30 } }, audio: false }); }
     catch (e) { if (pipAcildi) kameralariGeriAl(); if (e && e.name !== "NotAllowedError") sistem("Ekran paylaşımı başlatılamadı (" + e.name + ")."); return; }
     const iz = ekranAkis.getVideoTracks()[0];
     try { iz.contentHint = "detail"; } catch {}
@@ -1018,7 +1015,12 @@
       if (call.metadata && call.metadata.tur === "ekran") {
         const eski = ekranArama; ekranArama = call; call.answer(undefined, { sdpTransform: sdpDuzenle });
         if (eski && eski !== call) { try { eski.close(); } catch {} }
-        call.on("stream", s => { if (ekranArama === call) sunumAc(s, false); });
+        call.on("stream", s => {
+          if (ekranArama !== call) return;
+          sunumAc(s, false);
+          // Gecikmeyi azalt: alıcı tampon beklemesini sıfıra indir (yazı yazarken anında görünsün)
+          try { call.peerConnection.getReceivers().forEach(rc => { try { rc.playoutDelayHint = 0; } catch {} try { if ("jitterBufferTarget" in rc) rc.jitterBufferTarget = 0; } catch {} }); } catch {}
+        });
         call.on("close", () => { if (ekranArama === call) sunumKapat(); });
       }
     });

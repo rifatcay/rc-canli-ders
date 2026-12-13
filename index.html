@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RÇ Canlı Ders</title>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+  :root { --mavi:#1d4ed8; --yesil:#15803d; --kirmizi:#b91c1c; --gri:#f1f5f9; --koyu:#0f172a; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Segoe UI",system-ui,sans-serif; background:var(--gri); color:var(--koyu); height:100vh; display:flex; flex-direction:column; }
+  header { background:var(--koyu); color:#fff; padding:10px 16px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0; flex:1; }
+  .durum { font-size:14px; padding:4px 10px; border-radius:999px; background:#334155; }
+  .durum.iyi { background:var(--yesil); } .durum.kotu { background:var(--kirmizi); }
+  main { flex:1; display:flex; min-height:0; }
+  .panel { width:320px; padding:16px; overflow:auto; background:#fff; border-right:1px solid #e2e8f0; display:flex; flex-direction:column; gap:12px; }
+  .sahne { flex:1; display:flex; align-items:center; justify-content:center; background:#000; position:relative; min-width:0; }
+  .sahne video { width:100%; height:100%; object-fit:contain; background:#000; }
+  .bos { color:#94a3b8; font-size:20px; text-align:center; padding:20px; position:absolute; }
+  button { font:inherit; font-size:16px; padding:12px 14px; border:0; border-radius:10px; cursor:pointer; background:var(--mavi); color:#fff; }
+  button:disabled { opacity:.45; cursor:default; }
+  button.ikincil { background:#e2e8f0; color:var(--koyu); }
+  button.tehlike { background:var(--kirmizi); }
+  button.aktif { background:var(--yesil); }
+  input, select { font:inherit; font-size:16px; padding:10px; border:1px solid #cbd5e1; border-radius:8px; width:100%; }
+  label { font-size:14px; font-weight:600; }
+  .link { font-size:13px; word-break:break-all; background:var(--gri); padding:8px; border-radius:8px; }
+  .sohbet { flex:1; min-height:120px; border:1px solid #e2e8f0; border-radius:8px; padding:8px; overflow:auto; font-size:14px; }
+  .sohbet p { margin:4px 0; } .sohbet b { color:var(--mavi); }
+  .satir { display:flex; gap:8px; }
+  .not { font-size:13px; color:#475569; }
+  .ortala { max-width:420px; margin:auto; background:#fff; padding:28px; border-radius:16px; display:flex; flex-direction:column; gap:14px; box-shadow:0 10px 30px #0002; }
+  .gizli { display:none !important; }
+  @media (max-width:800px){ main{flex-direction:column-reverse;} .panel{width:100%; border-right:0; max-height:40vh;} }
+</style>
+</head>
+<body>
+<header>
+  <h1>RÇ Canlı Ders</h1>
+  <span id="durum" class="durum">Hazırlanıyor…</span>
+</header>
+
+<!-- GİRİŞ EKRANI -->
+<div id="giris" class="ortala" style="margin-top:8vh">
+  <h2 id="girisBaslik" style="margin:0">Derse hoş geldin</h2>
+  <div id="ogrenciAdKutu">
+    <label for="ad">Adın</label>
+    <input id="ad" placeholder="Adını yaz" maxlength="30">
+  </div>
+  <button id="basla">Derse Katıl</button>
+  <p class="not" id="girisNot">Mikrofon izni istenecek. Öğretmeninin sesini duyman ve onun seni duyması için izin ver.</p>
+</div>
+
+<!-- DERS EKRANI -->
+<main id="ders" class="gizli">
+  <aside class="panel">
+    <div id="ogretmenAraclari" class="gizli" style="display:flex;flex-direction:column;gap:12px">
+      <label>Öğrenci linki</label>
+      <div class="link" id="link"></div>
+      <div class="satir">
+        <button class="ikincil" id="kopyala" style="flex:1">Kopyala</button>
+        <button class="ikincil" id="whatsapp" style="flex:1">WhatsApp</button>
+      </div>
+      <label for="kalite">İnternet durumu</label>
+      <select id="kalite">
+        <option value="zayif">Zayıf internet (çok hafif)</option>
+        <option value="normal" selected>Normal</option>
+        <option value="yuksek">Güçlü internet (daha akıcı)</option>
+      </select>
+      <button id="ekranBtn" disabled>Ekranımı Paylaş</button>
+    </div>
+    <div class="satir">
+      <button id="mikBtn" class="aktif" style="flex:1">Mikrofon Açık</button>
+      <button id="tamBtn" class="ikincil" style="flex:1">Tam Ekran</button>
+    </div>
+    <label>Mesajlar</label>
+    <div class="sohbet" id="sohbet"></div>
+    <div class="satir">
+      <input id="mesaj" placeholder="Mesaj yaz…">
+      <button id="gonder">Gönder</button>
+    </div>
+    <button class="tehlike" id="bitir">Dersi Bitir</button>
+  </aside>
+  <section class="sahne" id="sahne">
+    <div class="bos" id="bos">Bağlantı bekleniyor…</div>
+    <video id="ekran" autoplay playsinline muted></video>
+    <audio id="ses" autoplay></audio>
+  </section>
+</main>
+
+<script>
+(() => {
+  // ---------- Ayarlar ----------
+  const ONEK = "rc-canli-ders-";
+  const ICE = { iceServers: [
+    { urls: "stun:stun.l.google.com:19302" },
+    { urls: "stun:stun1.l.google.com:19302" },
+    { urls: "stun:stun.cloudflare.com:3478" }
+  ]};
+  // contentHint "detail": yazı keskin kalsın, gerekirse kare hızı düşsün
+  const KALITE = {
+    zayif:  { fps: 5,  bitrate: 350_000 },
+    normal: { fps: 10, bitrate: 900_000 },
+    yuksek: { fps: 20, bitrate: 2_500_000 }
+  };
+
+  const $ = id => document.getElementById(id);
+  const params = new URLSearchParams(location.search);
+  const odaKodu = params.get("oda");
+  const ogretmen = !odaKodu;
+
+  let peer, conn, sesArama, ekranArama, mikAkis, ekranAkis, karsiId = null;
+
+  // ---------- Yardımcılar ----------
+  function durum(yazi, tur) {
+    const d = $("durum"); d.textContent = yazi;
+    d.className = "durum" + (tur ? " " + tur : "");
+  }
+  function mesajEkle(kim, yazi) {
+    const p = document.createElement("p");
+    const b = document.createElement("b"); b.textContent = kim + ": ";
+    p.append(b, document.createTextNode(yazi));
+    $("sohbet").append(p); $("sohbet").scrollTop = 1e9;
+  }
+  function rastgeleKod() {
+    const h = "abcdefghjkmnpqrstuvwxyz23456789"; let s = "";
+    for (let i = 0; i < 6; i++) s += h[Math.floor(Math.random() * h.length)];
+    return s;
+  }
+  async function mikrofonAl() {
+    try {
+      return await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false
+      });
+    } catch (e) {
+      mesajEkle("Sistem", "Mikrofon izni verilmedi. Sadece dinleyebilirsin.");
+      return new MediaStream();
+    }
+  }
+  // Sesin önceliğini yükselt: bağlantı zayıfladığında önce görüntü fedakârlık eder
+  function sesOncelikli(pc) {
+    pc.getSenders().filter(s => s.track && s.track.kind === "audio").forEach(s => {
+      const p = s.getParameters(); if (!p.encodings || !p.encodings.length) return;
+      p.encodings.forEach(e => { e.priority = "high"; e.networkPriority = "high"; e.maxBitrate = 48_000; });
+      s.setParameters(p).catch(() => {});
+    });
+  }
+  function ekranKalitesiUygula() {
+    if (!ekranArama || !ekranArama.peerConnection) return;
+    const k = KALITE[$("kalite").value];
+    ekranArama.peerConnection.getSenders().filter(s => s.track && s.track.kind === "video").forEach(s => {
+      const p = s.getParameters(); if (!p.encodings || !p.encodings.length) { setTimeout(ekranKalitesiUygula, 500); return; }
+      p.degradationPreference = "maintain-resolution";
+      p.encodings.forEach(e => { e.maxBitrate = k.bitrate; e.maxFramerate = k.fps; e.priority = "low"; });
+      s.setParameters(p).catch(() => {});
+    });
+  }
+  function baglantiIzle(pc) {
+    pc.addEventListener("iceconnectionstatechange", () => {
+      const s = pc.iceConnectionState;
+      if (s === "connected" || s === "completed") durum("Bağlı", "iyi");
+      else if (s === "disconnected") durum("Bağlantı zayıf, bekleniyor…", "kotu");
+      else if (s === "failed") durum("Bağlantı koptu", "kotu");
+    });
+    // Basit kalite göstergesi
+    const zamanlayici = setInterval(async () => {
+      if (pc.connectionState === "closed") return clearInterval(zamanlayici);
+      try {
+        const rapor = await pc.getStats(); let rtt = null;
+        rapor.forEach(r => { if (r.type === "candidate-pair" && r.nominated && r.currentRoundTripTime != null) rtt = r.currentRoundTripTime; });
+        if (rtt != null && (pc.iceConnectionState === "connected" || pc.iceConnectionState === "completed")) {
+          const ms = Math.round(rtt * 1000);
+          durum(ms < 250 ? `Bağlı · ${ms} ms` : `Bağlı ama yavaş · ${ms} ms`, ms < 250 ? "iyi" : "kotu");
+        }
+      } catch {}
+    }, 3000);
+  }
+  function peerOlustur(id) {
+    const p = id ? new Peer(id, { config: ICE, debug: 0 }) : new Peer({ config: ICE, debug: 0 });
+    p.on("disconnected", () => { durum("Sunucuya yeniden bağlanılıyor…", "kotu"); setTimeout(() => !p.destroyed && p.reconnect(), 1500); });
+    return p;
+  }
+  function veriBagla(c) {
+    conn = c;
+    c.on("data", d => {
+      if (d.tip === "mesaj") mesajEkle(d.kim, d.yazi);
+      else if (d.tip === "ekranBitti") { $("ekran").srcObject = null; $("bos").textContent = "Öğretmen ekran paylaşımını durdurdu."; $("bos").classList.remove("gizli"); }
+      else if (d.tip === "bitti") { durum("Ders bitti"); $("bos").textContent = "Ders bitti. Görüşmek üzere!"; $("bos").classList.remove("gizli"); }
+    });
+    c.on("close", () => { if (ogretmen) { durum("Öğrenci ayrıldı", "kotu"); $("ekranBtn").disabled = true; karsiId = null; } else durum("Bağlantı kapandı", "kotu"); });
+  }
+
+  // ---------- ÖĞRETMEN ----------
+  async function ogretmenBasla() {
+    mikAkis = await mikrofonAl();
+    let kod = localStorage.getItem("rcCanliDersKod") || rastgeleKod();
+    const kur = () => {
+      peer = peerOlustur(ONEK + kod);
+      peer.on("open", () => {
+        try { localStorage.setItem("rcCanliDersKod", kod); } catch {}
+        const link = location.origin + location.pathname + "?oda=" + kod;
+        $("link").textContent = link;
+        durum("Öğrenci bekleniyor…");
+        $("bos").textContent = "Öğrenciye linki gönder. Katılınca burada haber vereceğim.";
+      });
+      peer.on("error", e => {
+        if (e.type === "unavailable-id") { kod = rastgeleKod(); peer.destroy(); kur(); }
+        else mesajEkle("Sistem", "Hata: " + e.type);
+      });
+      peer.on("connection", c => {
+        if (conn && conn.open) { c.on("open", () => { c.send({ tip: "mesaj", kim: "Sistem", yazi: "Derste zaten bir öğrenci var." }); setTimeout(() => c.close(), 500); }); return; }
+        karsiId = c.peer; veriBagla(c);
+        c.on("open", () => {
+          const ad = (c.metadata && c.metadata.ad) || "Öğrenci";
+          mesajEkle("Sistem", ad + " derse katıldı.");
+          $("bos").textContent = ad + " bağlandı. \"Ekranımı Paylaş\" ile başlayabilirsin.";
+          $("ekranBtn").disabled = false;
+        });
+      });
+      peer.on("call", call => {
+        if (call.metadata && call.metadata.tur === "ses") {
+          sesArama = call; call.answer(mikAkis);
+          call.on("stream", s => { $("ses").srcObject = s; });
+          if (call.peerConnection) { baglantiIzle(call.peerConnection); setTimeout(() => sesOncelikli(call.peerConnection), 1500); }
+        }
+      });
+    };
+    kur();
+  }
+  async function ekranPaylas() {
+    if (ekranAkis) return ekranDurdur();
+    if (!karsiId) return;
+    const k = KALITE[$("kalite").value];
+    try {
+      ekranAkis = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: k.fps, max: 30 } }, audio: false });
+    } catch { return; }
+    const iz = ekranAkis.getVideoTracks()[0];
+    try { iz.contentHint = "detail"; } catch {}
+    iz.onended = ekranDurdur;
+    $("ekran").srcObject = ekranAkis; $("bos").classList.add("gizli");
+    ekranArama = peer.call(karsiId, ekranAkis, { metadata: { tur: "ekran" } });
+    setTimeout(ekranKalitesiUygula, 800);
+    $("ekranBtn").textContent = "Paylaşımı Durdur"; $("ekranBtn").classList.add("tehlike");
+  }
+  function ekranDurdur() {
+    if (ekranAkis) ekranAkis.getTracks().forEach(t => t.stop());
+    ekranAkis = null;
+    if (ekranArama) ekranArama.close(); ekranArama = null;
+    if (conn && conn.open) conn.send({ tip: "ekranBitti" });
+    $("ekran").srcObject = null; $("bos").textContent = "Ekran paylaşımı durdu."; $("bos").classList.remove("gizli");
+    $("ekranBtn").textContent = "Ekranımı Paylaş"; $("ekranBtn").classList.remove("tehlike");
+  }
+
+  // ---------- ÖĞRENCİ ----------
+  async function ogrenciBasla() {
+    const ad = $("ad").value.trim() || "Öğrenci";
+    try { localStorage.setItem("rcCanliDersAd", ad); } catch {}
+    mikAkis = await mikrofonAl();
+    peer = peerOlustur(null);
+    durum("Öğretmene bağlanılıyor…");
+    peer.on("open", () => {
+      const c = peer.connect(ONEK + odaKodu, { metadata: { ad }, reliable: true });
+      veriBagla(c);
+      c.on("open", () => { mesajEkle("Sistem", "Derse bağlandın."); $("bos").textContent = "Öğretmen ekranını paylaşınca burada görünecek."; });
+      sesArama = peer.call(ONEK + odaKodu, mikAkis, { metadata: { tur: "ses" } });
+      sesArama.on("stream", s => { $("ses").srcObject = s; });
+      if (sesArama.peerConnection) { baglantiIzle(sesArama.peerConnection); setTimeout(() => sesOncelikli(sesArama.peerConnection), 1500); }
+    });
+    peer.on("call", call => {
+      if (call.metadata && call.metadata.tur === "ekran") {
+        ekranArama = call; call.answer();
+        call.on("stream", s => { const v = $("ekran"); v.srcObject = s; v.play().catch(() => {}); $("bos").classList.add("gizli"); });
+      }
+    });
+    peer.on("error", e => {
+      if (e.type === "peer-unavailable") { durum("Öğretmen henüz derste değil", "kotu"); $("bos").textContent = "Öğretmenin dersi henüz açmamış. Biraz sonra sayfayı yenile."; }
+      else mesajEkle("Sistem", "Hata: " + e.type);
+    });
+  }
+
+  // ---------- Ortak düğmeler ----------
+  $("mikBtn").onclick = () => {
+    const izler = mikAkis ? mikAkis.getAudioTracks() : [];
+    if (!izler.length) return;
+    const acik = !izler[0].enabled; izler.forEach(t => t.enabled = acik);
+    $("mikBtn").textContent = acik ? "Mikrofon Açık" : "Mikrofon Kapalı";
+    $("mikBtn").className = acik ? "aktif" : "tehlike";
+    $("mikBtn").style.flex = "1";
+  };
+  $("tamBtn").onclick = () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else $("sahne").requestFullscreen().catch(() => {});
+  };
+  function gonder() {
+    const yazi = $("mesaj").value.trim(); if (!yazi || !conn || !conn.open) return;
+    const kim = ogretmen ? "Öğretmen" : ($("ad").value.trim() || "Öğrenci");
+    conn.send({ tip: "mesaj", kim, yazi }); mesajEkle("Sen", yazi); $("mesaj").value = "";
+  }
+  $("gonder").onclick = gonder;
+  $("mesaj").addEventListener("keydown", e => { if (e.key === "Enter") gonder(); });
+  $("bitir").onclick = () => {
+    if (!confirm("Dersi bitirmek istiyor musun?")) return;
+    if (conn && conn.open) conn.send({ tip: "bitti" });
+    setTimeout(() => {
+      [ekranAkis, mikAkis].forEach(a => a && a.getTracks().forEach(t => t.stop()));
+      if (peer) peer.destroy();
+      durum("Ders bitti"); $("bos").textContent = "Ders bitti."; $("bos").classList.remove("gizli");
+    }, 300);
+  };
+  $("kopyala").onclick = () => navigator.clipboard.writeText($("link").textContent).then(() => mesajEkle("Sistem", "Link kopyalandı."));
+  $("whatsapp").onclick = () => window.open("https://wa.me/?text=" + encodeURIComponent("Derse katılmak için tıkla: " + $("link").textContent), "_blank");
+  $("ekranBtn").onclick = ekranPaylas;
+  $("kalite").onchange = ekranKalitesiUygula;
+
+  // ---------- Açılış ----------
+  if (ogretmen) {
+    $("girisBaslik").textContent = "Öğretmen paneli";
+    $("ogrenciAdKutu").classList.add("gizli");
+    $("basla").textContent = "Dersi Başlat";
+    $("girisNot").textContent = "Mikrofon izni istenecek. Sonra öğrenciye göndereceğin link oluşacak.";
+    $("ogretmenAraclari").classList.remove("gizli");
+    durum("Hazır");
+  } else {
+    try { $("ad").value = localStorage.getItem("rcCanliDersAd") || ""; } catch {}
+    durum("Hazır");
+  }
+  if (!navigator.mediaDevices) { durum("Bu tarayıcı desteklemiyor", "kotu"); }
+  $("basla").onclick = () => {
+    $("giris").classList.add("gizli"); $("ders").classList.remove("gizli");
+    ogretmen ? ogretmenBasla() : ogrenciBasla();
+  };
+})();
+</script>
+</body>
+</html>

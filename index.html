@@ -194,7 +194,6 @@
         <div class="link" id="link">Hazırlanıyor…</div>
         <div class="satir">
           <button class="dugme2" id="kopyala">Kopyala</button>
-          <button class="dugme2" id="whatsapp">WhatsApp</button>
         </div>
         <div id="linkBolum" style="display:contents"></div>
         <label for="mikSec">Mikrofon</label>
@@ -206,8 +205,9 @@
         <div class="satir hopParca"><select id="hopSec" style="flex:1;min-width:0"></select><button class="dugme2" id="hopDene" style="flex:0 0 auto;padding:10px 14px">Sesi dene</button></div>
         <label for="kalite">İnternet durumu</label>
         <select id="kalite">
+          <option value="oto" selected>Otomatik (önerilen)</option>
           <option value="zayif">Zayıf internet (çok hafif)</option>
-          <option value="normal" selected>Normal</option>
+          <option value="normal">Normal</option>
           <option value="yuksek">Güçlü internet (daha akıcı)</option>
         </select>
       </div>
@@ -267,10 +267,27 @@
   ]};
   // Ekran: yazı keskin kalsın, gerekirse kare hızı düşsün. Kamera: hafif tutulur, ses her zaman önde.
   const KALITE = {
+    oto:    { fps: 15, bitrate: 2_500_000, kam: 1_200_000 },   // üst sınırlar; gerçek değer ağ ölçümüne göre ayarlanır
     zayif:  { fps: 5,  bitrate: 350_000,   kam: 120_000 },
-    normal: { fps: 10, bitrate: 900_000,   kam: 300_000 },
-    yuksek: { fps: 20, bitrate: 2_500_000, kam: 700_000 }
+    normal: { fps: 10, bitrate: 900_000,   kam: 400_000 },
+    yuksek: { fps: 20, bitrate: 2_500_000, kam: 1_200_000 }
   };
+  const SES_BIT = 64_000;
+  // Opus ses ayarları: kayıp paketleri telafi (FEC), sessizlikte kesmeme, yüksek ses kalitesi
+  function sdpDuzenle(sdp) {
+    const m = sdp.match(/a=rtpmap:(\d+) opus\/48000\/2/i);
+    if (!m) return sdp;
+    const pt = m[1], ek = { useinbandfec: "1", usedtx: "0", maxaveragebitrate: String(SES_BIT), stereo: "0", "sprop-stereo": "0", maxplaybackrate: "48000" };
+    const re = new RegExp("a=fmtp:" + pt + " ([^\\r\\n]*)");
+    if (re.test(sdp)) {
+      return sdp.replace(re, (_, par) => {
+        const h = {}; par.split(";").forEach(x => { const [k, v] = x.split("="); if (k) h[k.trim()] = (v || "").trim(); });
+        Object.assign(h, ek);
+        return "a=fmtp:" + pt + " " + Object.entries(h).map(([k, v]) => k + "=" + v).join(";");
+      });
+    }
+    return sdp.replace(m[0], m[0] + "\r\na=fmtp:" + pt + " " + Object.entries(ek).map(([k, v]) => k + "=" + v).join(";"));
+  }
   const IKON = {
     mik:    '<svg viewBox="0 0 24 24"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z"/></svg>',
     mikYok: '<svg viewBox="0 0 24 24"><path d="M19 11h-1.7c0 .74-.16 1.43-.43 2.05l1.23 1.23c.56-.98.9-2.09.9-3.28zm-4.02.17c0-.06.02-.11.02-.17V5c0-1.66-1.34-3-3-3S9 3.34 9 5v.18l5.98 5.99zM4.27 3 3 4.27l6.01 6.01V11c0 1.66 1.33 3 2.99 3 .22 0 .44-.03.65-.08l1.66 1.66c-.71.33-1.5.52-2.31.52-2.76 0-5.3-2.1-5.3-5.1H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c.91-.13 1.77-.45 2.54-.9L19.73 21 21 19.73 4.27 3z"/></svg>',
@@ -305,8 +322,8 @@
     for (let i = 0; i < 6; i++) s += h[Math.floor(Math.random() * h.length)];
     return s;
   }
-  const SES_AYAR = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
-  const GORUNTU_AYAR = { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 15, max: 20 }, facingMode: "user" };
+  const SES_AYAR = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, sampleRate: 48000 };
+  const GORUNTU_AYAR = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 24, max: 30 }, facingMode: "user" };
   let gercekKamera = false, sonKameraHatasi = "", kameraIzinYok = false, mikIzinYok = false;
 
   function kameraHataMetni(e) {
@@ -594,29 +611,60 @@
   }
 
   // ---------- Bant genişliği ayarları ----------
-  function gondericiAyarla(pc, tur) {
+  function kaliteSecimi() { const k = $("kalite"); return (k && KALITE[k.value]) ? k.value : "oto"; }
+  function gondericiAyarla(pc, tur, hedefBit) {
     if (!pc) return;
-    const k = KALITE[$("kalite").value];
+    const k = KALITE[kaliteSecimi()];
     pc.getSenders().forEach(s => {
       if (!s.track) return;
       const p = s.getParameters();
-      if (!p.encodings || !p.encodings.length) { setTimeout(() => gondericiAyarla(pc, tur), 500); return; }
-      if (s.track.kind === "audio") p.encodings.forEach(e => { e.priority = "high"; e.networkPriority = "high"; e.maxBitrate = 48_000; });
-      else if (tur === "ekran") { p.degradationPreference = "maintain-resolution"; p.encodings.forEach(e => { e.maxBitrate = k.bitrate; e.maxFramerate = k.fps; e.priority = "medium"; }); }
-      else p.encodings.forEach(e => { e.maxBitrate = k.kam; e.maxFramerate = 15; e.priority = "low"; });
+      if (!p.encodings || !p.encodings.length) { setTimeout(() => gondericiAyarla(pc, tur, hedefBit), 500); return; }
+      if (s.track.kind === "audio") p.encodings.forEach(e => { e.priority = "high"; e.networkPriority = "high"; e.maxBitrate = SES_BIT; });
+      else if (tur === "ekran") { p.degradationPreference = "maintain-resolution"; p.encodings.forEach(e => { e.maxBitrate = hedefBit || k.bitrate; e.maxFramerate = k.fps; e.priority = "medium"; e.networkPriority = "medium"; }); }
+      else { p.degradationPreference = "balanced"; p.encodings.forEach(e => { e.maxBitrate = hedefBit || k.kam; e.maxFramerate = 24; e.priority = "low"; }); }
       s.setParameters(p).catch(() => {});
     });
   }
-  function tumAyarlariUygula() {
-    if (medyaArama) gondericiAyarla(medyaArama.peerConnection, "medya");
-    if (ekranArama) gondericiAyarla(ekranArama.peerConnection, "ekran");
+  // Otomatik kalite: ağın ölçülen kapasitesine ve paket kaybına göre görüntü hızını ayarla (ses hep önde)
+  const sonHedef = new WeakMap();
+  async function otomatikAyarla(pc, tur) {
+    if (!pc || pc.connectionState === "closed" || kaliteSecimi() !== "oto") return;
+    let kapasite = null, kayip = 0, gidis = null;
+    try {
+      const r = await pc.getStats();
+      r.forEach(x => {
+        if (x.type === "candidate-pair" && x.nominated && x.availableOutgoingBitrate) kapasite = x.availableOutgoingBitrate;
+        if (x.type === "remote-inbound-rtp" && x.kind === "video" && x.fractionLost != null) kayip = Math.max(kayip, x.fractionLost);
+        if (x.type === "candidate-pair" && x.nominated && x.currentRoundTripTime != null) gidis = x.currentRoundTripTime;
+      });
+    } catch { return; }
+    if (!kapasite) return;
+    const ust = tur === "ekran" ? KALITE.oto.bitrate : (ekranAkis ? 500_000 : KALITE.oto.kam);
+    const alt = tur === "ekran" ? 250_000 : 100_000;
+    let hedef = (kapasite - SES_BIT) * (tur === "ekran" ? 0.8 : 0.85);
+    if (kayip > 0.08) hedef *= 0.6; else if (kayip > 0.03) hedef *= 0.8;
+    if (gidis != null && gidis > 0.5) hedef *= 0.8;
+    hedef = Math.round(Math.max(alt, Math.min(ust, hedef)));
+    const once = sonHedef.get(pc) || 0;
+    if (Math.abs(hedef - once) / Math.max(once, 1) > 0.15) { sonHedef.set(pc, hedef); gondericiAyarla(pc, tur, hedef); }
   }
+  function tumAyarlariUygula() {
+    if (medyaArama && medyaArama.peerConnection) { sonHedef.delete(medyaArama.peerConnection); gondericiAyarla(medyaArama.peerConnection, "medya"); }
+    if (ekranArama && ekranArama.peerConnection) { sonHedef.delete(ekranArama.peerConnection); gondericiAyarla(ekranArama.peerConnection, "ekran"); }
+  }
+  setInterval(() => {
+    if (medyaArama && medyaArama.peerConnection) otomatikAyarla(medyaArama.peerConnection, "medya");
+    if (ogretmen && ekranArama && ekranArama.peerConnection) otomatikAyarla(ekranArama.peerConnection, "ekran");
+  }, 3000);
   function baglantiIzle(pc) {
+    let kopmaZaman = null;
     pc.addEventListener("iceconnectionstatechange", () => {
+      if (!medyaArama || medyaArama.peerConnection !== pc) return;   // eski bağlantı
       const s = pc.iceConnectionState;
+      clearTimeout(kopmaZaman);
       if (s === "connected" || s === "completed") durum("Bağlı", "iyi");
-      else if (s === "disconnected") durum("Bağlantı zayıf…", "kotu");
-      else if (s === "failed") durum("Bağlantı koptu", "kotu");
+      else if (s === "disconnected") { durum("Bağlantı zayıf…", "kotu"); kopmaZaman = setTimeout(() => { if (pc.iceConnectionState !== "connected" && pc.iceConnectionState !== "completed") yenidenBaglan("kopma"); }, 5000); }
+      else if (s === "failed") { durum("Bağlantı koptu, yenileniyor…", "kotu"); yenidenBaglan("hata"); }
     });
     const z = setInterval(async () => {
       if (pc.connectionState === "closed") return clearInterval(z);
@@ -658,18 +706,29 @@
   function sunumKapat() { $("sahne").classList.remove("sunum"); $("ekran").srcObject = null; }
 
   // ---------- Veri kanalı ----------
+  let dersBitti = false, sonPong = Date.now();
   function veriBagla(c) {
     conn = c;
-    c.on("open", () => durumBildir());
+    c.on("open", () => { durumBildir(); sonPong = Date.now(); });
     c.on("data", d => {
+      if (d.tip === "ping") { try { c.send({ tip: "pong" }); } catch {} return; }
+      if (d.tip === "pong") { sonPong = Date.now(); return; }
       if (d.tip === "mesaj") mesajEkle(karsiAdi, d.yazi);
       else if (d.tip === "durum") { if (d.ad) { karsiAdi = d.ad; karsiAdiGoster(); } karsiKam = !!d.kam; karsiDurum(d.kam, d.mik); }
       else if (d.tip === "ekranBitti") sunumKapat();
-      else if (d.tip === "bitti") { durum("Ders bitti"); karsiAyrildi("Ders bitti. Görüşmek üzere!"); }
+      else if (d.tip === "bitti") {
+        dersBitti = true;
+        if (ogretmen) { durum("Öğrenci ayrıldı", "kotu"); $("ekranBtn").disabled = true; karsiId = null; if (ekranAkis) ekranDurdur(); karsiAyrildi("Öğrenci dersten ayrıldı. Linkten tekrar girebilir."); }
+        else { durum("Ders bitti"); karsiAyrildi("Ders bitti. Görüşmek üzere!"); }
+      }
     });
     c.on("close", () => {
-      if (ogretmen) { durum("Öğrenci ayrıldı", "kotu"); $("ekranBtn").disabled = true; karsiId = null; conn = null; if (ekranAkis) ekranDurdur(); karsiAyrildi("Öğrenci ayrıldı. Linkten tekrar girebilir."); }
-      else { durum("Bağlantı kapandı", "kotu"); karsiAyrildi("Bağlantı kapandı. Sayfayı yenileyerek tekrar katılabilirsin."); }
+      if (c !== conn) return;   // yerine yenisi geldiyse eskisini yok say
+      if (ogretmen) {
+        if (dersBitti) return;
+        durum("Öğrencinin bağlantısı koptu, bekleniyor…", "kotu");
+        $("beklemeNot").textContent = "Bağlantı koptu. Öğrenci kendiliğinden yeniden bağlanacak…"; $("beklemeNot").classList.remove("gizli");
+      } else if (!dersBitti) yenidenBaglan("kanal");
     });
   }
   function peerOlustur(id) {
@@ -678,8 +737,10 @@
     return p;
   }
   function medyaAramasiKur(call) {
+    const eski = medyaArama;
     medyaArama = call;
-    call.on("stream", karsiAkisGeldi);
+    if (eski && eski !== call) { try { eski.close(); } catch {} }
+    call.on("stream", st => { if (medyaArama === call) { karsiAkisGeldi(st); yenidenBaglaniyor = false; } });
     if (call.peerConnection) { baglantiIzle(call.peerConnection); setTimeout(() => gondericiAyarla(call.peerConnection, "medya"), 1500); }
   }
 
@@ -699,17 +760,27 @@
         else if (e.type !== "peer-unavailable") sistem("Hata: " + e.type);
       });
       peer.on("connection", c => {
-        if (conn && conn.open) { c.on("open", () => { c.send({ tip: "mesaj", yazi: "Derste zaten bir öğrenci var." }); setTimeout(() => c.close(), 500); }); return; }
-        karsiId = c.peer; veriBagla(c);
+        const gelenAd = (c.metadata && c.metadata.ad) || "Öğrenci";
+        const ayniOgrenci = conn && (c.peer === karsiId || gelenAd === karsiAdi);
+        if (conn && conn.open && !ayniOgrenci) { c.on("open", () => { c.send({ tip: "mesaj", yazi: "Derste zaten bir öğrenci var." }); setTimeout(() => c.close(), 500); }); return; }
+        const eskiConn = conn, yeniden = !!ayniOgrenci;
+        karsiId = c.peer; dersBitti = false; veriBagla(c);
+        if (eskiConn && eskiConn !== c) { try { eskiConn.close(); } catch {} }
         c.on("open", () => {
-          karsiAdi = (c.metadata && c.metadata.ad) || "Öğrenci"; karsiAdiGoster();
-          sistem(karsiAdi + " derse katıldı.");
+          karsiAdi = gelenAd; karsiAdiGoster();
+          sistem(yeniden ? karsiAdi + " yeniden bağlandı." : karsiAdi + " derse katıldı.");
           $("ekranBtn").disabled = false;
           if (panelTur === "bilgi") panelAc(null);
+          // Ekran paylaşımı sürüyorsa yeni bağlantıya tekrar gönder
+          if (ekranAkis) {
+            if (ekranArama) { try { ekranArama.close(); } catch {} }
+            ekranArama = peer.call(karsiId, ekranAkis, { metadata: { tur: "ekran" }, sdpTransform: sdpDuzenle });
+            setTimeout(() => ekranArama && gondericiAyarla(ekranArama.peerConnection, "ekran"), 800);
+          }
         });
       });
       peer.on("call", call => {
-        if (call.metadata && call.metadata.tur === "medya") { call.answer(yerelAkis); medyaAramasiKur(call); }
+        if (call.metadata && call.metadata.tur === "medya") { call.answer(yerelAkis, { sdpTransform: sdpDuzenle }); medyaAramasiKur(call); }
       });
     };
     kur();
@@ -757,7 +828,7 @@
     try { iz.contentHint = "detail"; } catch {}
     iz.onended = ekranDurdur;
     sunumAc(ekranAkis, true);
-    ekranArama = peer.call(karsiId, ekranAkis, { metadata: { tur: "ekran" } });
+    ekranArama = peer.call(karsiId, ekranAkis, { metadata: { tur: "ekran" }, sdpTransform: sdpDuzenle });
     setTimeout(() => gondericiAyarla(ekranArama.peerConnection, "ekran"), 800);
     $("ekranBtn").classList.add("acikMavi");
     if (pipPen) pipPen.document.getElementById("pipDurdur").classList.remove("gizli");
@@ -772,29 +843,60 @@
   }
 
   // ---------- ÖĞRENCİ ----------
+  let yenidenBaglaniyor = false, ilkBaglanti = true, yenidenZaman = null;
+  function ogretmeneBaglan() {
+    const c = peer.connect(ONEK + odaKodu, { metadata: { ad: benimAd }, reliable: true });
+    veriBagla(c);
+    c.on("open", () => { if (ilkBaglanti) sistem("Derse bağlandın."); else sistem("Bağlantı yenilendi."); ilkBaglanti = false; });
+    const call = peer.call(ONEK + odaKodu, yerelAkis, {
+      metadata: { tur: "medya" },
+      constraints: { offerToReceiveAudio: true, offerToReceiveVideo: true },
+      sdpTransform: sdpDuzenle
+    });
+    medyaAramasiKur(call);
+  }
+  // Kopan bağlantıyı kendiliğinden yenile (öğrenci tarafı başlatır)
+  function yenidenBaglan(sebep) {
+    if (ogretmen || dersBitti || !peer || peer.destroyed) return;
+    if (yenidenBaglaniyor) return;
+    yenidenBaglaniyor = true;
+    durum("Bağlantı yenileniyor…", "kotu");
+    const dene = () => {
+      if (!yenidenBaglaniyor || dersBitti) return;
+      if (peer.disconnected) { try { peer.reconnect(); } catch {} }
+      if (peer.open) ogretmeneBaglan();
+      clearTimeout(yenidenZaman);
+      yenidenZaman = setTimeout(() => { if (yenidenBaglaniyor) dene(); }, 8000);   // olmazsa 8 sn sonra tekrar dene
+    };
+    setTimeout(dene, 800);
+  }
+  // Canlılık sinyali: 4 sn'de bir "orada mısın", 12 sn cevap gelmezse yeniden bağlan
+  setInterval(() => {
+    if (ogretmen || dersBitti || !conn || ilkBaglanti) return;
+    try { if (conn.open) conn.send({ tip: "ping" }); } catch {}
+    if (Date.now() - sonPong > 12000) yenidenBaglan("sessiz");
+  }, 4000);
+  window.addEventListener("online", () => { if (!ogretmen && !ilkBaglanti) yenidenBaglan("internet"); });
+
   function ogrenciBasla() {
     peer = peerOlustur(null);
     durum("Öğretmene bağlanılıyor…");
     $("beklemeNot").textContent = "Öğretmene bağlanılıyor…";
-    peer.on("open", () => {
-      const c = peer.connect(ONEK + odaKodu, { metadata: { ad: benimAd }, reliable: true });
-      veriBagla(c);
-      c.on("open", () => sistem("Derse bağlandın."));
-      const call = peer.call(ONEK + odaKodu, yerelAkis, {
-        metadata: { tur: "medya" },
-        constraints: { offerToReceiveAudio: true, offerToReceiveVideo: true }
-      });
-      medyaAramasiKur(call);
-    });
+    peer.on("open", () => { if (ilkBaglanti) ogretmeneBaglan(); });
     peer.on("call", call => {
       if (call.metadata && call.metadata.tur === "ekran") {
-        ekranArama = call; call.answer();
-        call.on("stream", s => sunumAc(s, false));
-        call.on("close", sunumKapat);
+        const eski = ekranArama; ekranArama = call; call.answer(undefined, { sdpTransform: sdpDuzenle });
+        if (eski && eski !== call) { try { eski.close(); } catch {} }
+        call.on("stream", s => { if (ekranArama === call) sunumAc(s, false); });
+        call.on("close", () => { if (ekranArama === call) sunumKapat(); });
       }
     });
     peer.on("error", e => {
-      if (e.type === "peer-unavailable") { durum("Öğretmen henüz derste değil", "kotu"); $("beklemeNot").textContent = "Öğretmenin dersi henüz açmamış. Biraz sonra sayfayı yenile."; }
+      if (e.type === "peer-unavailable") {
+        if (yenidenBaglaniyor || !ilkBaglanti) { durum("Öğretmen bekleniyor…", "kotu"); return; }   // yeniden bağlanma sürüyor, tekrar denenecek
+        durum("Öğretmen henüz derste değil", "kotu"); $("beklemeNot").textContent = "Öğretmenin dersi henüz açmamış. Biraz sonra sayfayı yenile.";
+      }
+      else if (e.type === "network" || e.type === "server-error" || e.type === "socket-error" || e.type === "socket-closed") { if (!ilkBaglanti) yenidenBaglan("sunucu"); }
       else sistem("Hata: " + e.type);
     });
   }
@@ -876,6 +978,7 @@
   $("mesaj").addEventListener("keydown", e => { if (e.key === "Enter") gonder(); });
   $("bitir").onclick = () => {
     if (!confirm(ogretmen ? "Dersi bitirmek istiyor musun?" : "Dersten ayrılmak istiyor musun?")) return;
+    dersBitti = true; yenidenBaglaniyor = false;
     gonderVeri({ tip: "bitti" });
     setTimeout(() => {
       [ekranAkis, yerelAkis].forEach(a => a && a.getTracks().forEach(t => t.stop()));
@@ -885,7 +988,6 @@
     }, 300);
   };
   $("kopyala").onclick = () => navigator.clipboard.writeText($("link").textContent).then(() => sistem("Link kopyalandı."));
-  $("whatsapp").onclick = () => window.open("https://wa.me/?text=" + encodeURIComponent("Derse katılmak için tıkla: " + $("link").textContent), "_blank");
 
   // ---------- Açılış ----------
   const adAnahtar = ogretmen ? "rcCanliDersOgretmenAd" : "rcCanliDersAd";
@@ -897,7 +999,7 @@
     $("ad").placeholder = "Öğrencinin göreceği adın (örn. Rıfat Hoca)";
     $("girisNot").textContent = "Kamera ve mikrofon izni istenecek. Sonra öğrenciye göndereceğin link oluşacak.";
   } else {
-    $("bilgiBolum").querySelectorAll("#link, #kopyala, #whatsapp").forEach(e => e.classList.add("gizli"));
+    $("bilgiBolum").querySelectorAll("#link, #kopyala").forEach(e => e.classList.add("gizli"));
     $("bilgiBolum").querySelector("label").classList.add("gizli");
     $("kalite").previousElementSibling.classList.add("gizli"); $("kalite").classList.add("gizli");
     $("ekranBtn").classList.add("gizli");
